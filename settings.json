@@ -1,0 +1,7 @@
+{
+  "packages": [
+    "/opt/pi/node_modules/pi-fast-tui",
+    "/opt/pi/node_modules/pi-herdsman"
+  ],
+  "extensions": ["/opt/pi/extensions/herdr-agent-state.ts"]
+}

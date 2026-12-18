@@ -1,0 +1,10 @@
+{
+  "name": "pi-container",
+  "private": true,
+  "dependencies": {
+    "@earendil-works/gondolin": "0.14.0",
+    "@earendil-works/pi-coding-agent": "1.10.0",
+    "pi-fast-tui": "0.9.0",
+    "pi-herdsman": "0.59.2"
+  }
+}
