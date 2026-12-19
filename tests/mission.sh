@@ -52,9 +52,10 @@ JS
 }
 rpc 'cat "/tmp/guest-only/a file.txt"; cat /home/pi/.agents/skills/sample; ! touch /home/pi/.agents/skills/x' |
     jq -e '.success and .data.exitCode==0 and (.data.output|contains("updatedread-only skill"))'
-rpc 'test -z "$GH_TOKEN" && test ! -e /tmp/guest-only && test ! -e /workspace/chez-moi && touch /tmp/lab-only' lab |
+# Test the guest environment, never expand the host's token.
+rpc '! printenv GH_TOKEN >/dev/null && test ! -e /tmp/guest-only && test ! -e /workspace/chez-moi && touch /tmp/lab-only' lab |
     jq -e '.success and .data.exitCode==0'
-rpc 'test -n "$GH_TOKEN" && test ! -e /tmp/lab-only && test ! -e /workspace/lab' |
+rpc 'printenv GH_TOKEN >/dev/null && test ! -e /tmp/lab-only && test ! -e /workspace/lab' |
     jq -e '.success and .data.exitCode==0'
 test "$(podman logs "$cid" 2>&1 | grep -c 'Gondolin krun ready:')" = 2
 
