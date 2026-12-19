@@ -117,10 +117,19 @@ const server = createServer(async (req, res) => {
 try {
   server.listen(socket);
   await once(server, "listening");
-  const herdr = spawn("herdr", ["server"], { stdio: "inherit" });
-  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => herdr.kill(sig));
-  const [code] = await once(herdr, "exit");
-  process.exitCode = code ?? 1;
+  const children = [spawn("herdr", ["server"], { stdio: "inherit" })];
+  if (existsSync("/run/agentic-ssh")) {
+    children.push(spawn("/usr/sbin/sshd", ["-D", "-e", "-f", "/opt/pi/runtime/sshd_config"],
+      { stdio: "inherit" }));
+  }
+  const stop = () => children.forEach(child => child.kill("SIGTERM"));
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, stop);
+  try {
+    const [code] = await Promise.race(children.map(child => once(child, "exit")));
+    process.exitCode = code ?? 1;
+  } finally {
+    stop();
+  }
 } finally {
   server.close();
   server.closeAllConnections();

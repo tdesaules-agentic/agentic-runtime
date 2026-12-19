@@ -1,0 +1,15 @@
+Port 2222
+HostKey /run/agentic-ssh/host_ed25519
+AuthorizedKeysFile /run/agentic-ssh/authorized_keys
+PidFile /tmp/pi-mission/sshd.pid
+AllowUsers pi
+PermitRootLogin no
+AuthenticationMethods publickey
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+DisableForwarding yes
+PermitTunnel no
+PermitUserRC no
+PermitUserEnvironment no
+SetEnv PATH=/usr/local/bin:/opt/pi/node_modules/.bin:/usr/bin

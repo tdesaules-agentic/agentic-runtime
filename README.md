@@ -46,6 +46,15 @@ container-side Git operations still execute in Podman. This is not a sandbox
 for arbitrary extensions or manual shell commands entered outside Pi.
 Do not mount the host home, credentials or container engine socket.
 
+## Native Herdr client
+
+Mount a dedicated directory read-only at `/run/agentic-ssh` to start the
+unprivileged OpenSSH server with Herdr. Supply `host_ed25519` (mode 0600)
+and `authorized_keys` owned by the runtime user. Publish only
+`127.0.0.1:2222:2222`. Pin the host public key and use a separate client
+identity with `herdr --remote agentic`. Passwords and forwarding are disabled.
+Without that mount, the runtime does not start SSH.
+
 Node is pinned to the upstream x86_64 binary because the Fedora Node 24 build
 crashed on interactive startup with this extension set. Update the SHA-256
 alongside the Node and Herdr version pins and rerun the mission test.

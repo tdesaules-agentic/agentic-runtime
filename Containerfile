@@ -20,6 +20,8 @@ RUN curl -fsSL --retry 3 "https://github.com/herdrdev/herdr/releases/download/v$
     && PI_CODING_AGENT_DIR=/opt/pi herdr integration install pi
 
 FROM base
+RUN microdnf install -y --setopt=install_weak_deps=0 openssh-server \
+    && microdnf clean all
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE
 COPY --from=build /opt/pi /opt/pi
