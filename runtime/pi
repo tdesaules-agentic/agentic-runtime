@@ -1,0 +1,3 @@
+#!/bin/sh
+# Herdsman agents may disable extension discovery. Explicit extensions still load.
+exec /opt/pi/node_modules/.bin/pi --no-approve --no-mcp --exclude-tools powershell -e /opt/pi/runtime/tools.mjs "$@"

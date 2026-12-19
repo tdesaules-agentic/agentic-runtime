@@ -1,10 +1,14 @@
 FROM quay.io/fedora/fedora-minimal:45@sha256:8893c5c9963cafd562ad2dded7c7ffd50c3e15a59640189391a660d2c48a1b4d AS base
-RUN microdnf install -y --setopt=install_weak_deps=0 nodejs24 ca-certificates git-core qemu-img procps-ng \
+RUN microdnf install -y --setopt=install_weak_deps=0 libatomic libstdc++ ca-certificates git-core qemu-img procps-ng \
     && microdnf clean all
-ENV PATH="/opt/pi/node_modules/.bin:/usr/local/bin:/usr/bin"
+ENV PATH="/usr/local/bin:/opt/pi/node_modules/.bin:/usr/bin"
 
 FROM base AS build
-RUN microdnf install -y --setopt=install_weak_deps=0 nodejs24-npm
+RUN microdnf install -y --setopt=install_weak_deps=0 tar xz
+ARG NODE_VERSION=26.13.1
+RUN curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" -o /tmp/node.tar.xz \
+    && echo '5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864  /tmp/node.tar.xz' | sha256sum -c - \
+    && tar -xJf /tmp/node.tar.xz --strip-components=1 -C /usr/local
 WORKDIR /opt/pi
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
@@ -16,15 +20,20 @@ RUN curl -fsSL --retry 3 "https://github.com/herdrdev/herdr/releases/download/v$
     && PI_CODING_AGENT_DIR=/opt/pi herdr integration install pi
 
 FROM base
+COPY --from=build /usr/local/bin/node /usr/local/bin/node
+COPY --from=build /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE
 COPY --from=build /opt/pi /opt/pi
 COPY --from=build /usr/local/bin/herdr /usr/local/bin/herdr
+COPY runtime/ /opt/pi/runtime/
+COPY --chmod=755 runtime/pi /usr/local/bin/pi
 RUN echo 'pi:x:1000:1000:Pi:/home/pi:/bin/sh' >> /etc/passwd \
     && echo 'pi:x:1000:' >> /etc/group \
-    && mkdir -p /workspace /home/pi/.pi/agent \
+    && mkdir -p /workspace /home/pi/.pi/agent/extensions \
+    && ln -s /opt/pi/extensions/herdr-agent-state.ts /home/pi/.pi/agent/extensions/herdr-agent-state.ts \
     && chown -R 1000:1000 /home/pi /workspace
 COPY --chown=1000:1000 settings.json /home/pi/.pi/agent/settings.json
 ENV HOME=/home/pi SHELL=/bin/sh GONDOLIN_VMM=krun GONDOLIN_GUEST_DIR=/opt/guest
 USER 1000:1000
 WORKDIR /workspace
 RUN pi --version && herdr --version && gondolin --help >/dev/null && qemu-img --version
-CMD ["herdr", "server"]
+CMD ["node", "/opt/pi/runtime/mission.mjs"]

@@ -6,6 +6,14 @@
     {
       "customType": "regex",
       "managerFilePatterns": ["/^Containerfile$/"],
+      "matchStrings": ["ARG NODE_VERSION=(?<currentValue>[0-9.]+)"],
+      "depNameTemplate": "nodejs/node",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^Containerfile$/"],
       "matchStrings": ["ARG HERDR_VERSION=(?<currentValue>[0-9.]+)"],
       "depNameTemplate": "herdrdev/herdr",
       "datasourceTemplate": "github-releases",
