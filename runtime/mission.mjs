@@ -117,7 +117,8 @@ const server = createServer(async (req, res) => {
 try {
   server.listen(socket);
   await once(server, "listening");
-  const children = [spawn("herdr", ["server"], { stdio: "inherit" })];
+  // Herdr's SSH client requires the server to lead its own POSIX session.
+  const children = [spawn("herdr", ["server"], { stdio: "inherit", detached: true })];
   if (existsSync("/run/agentic-ssh")) {
     children.push(spawn("/usr/sbin/sshd", ["-D", "-e", "-f", "/opt/pi/runtime/sshd_config"],
       { stdio: "inherit" }));

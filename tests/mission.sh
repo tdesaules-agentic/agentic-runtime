@@ -15,7 +15,7 @@ cid=$(podman run -d --rm --pull=never --device=/dev/kvm --cap-drop=ALL \
     -v "$tmp/skills:/home/pi/.agents/skills:ro,Z" -e CONTAINER_MARKER=container \
     -e PI_GITHUB_PROJECT=tdesaules/chez-moi "$image")
 podman exec "$cid" timeout 30 sh -c 'until test -S /home/pi/.config/herdr/herdr.sock; do sleep .2; done'
-podman exec "$cid" herdr status server
+podman exec "$cid" herdr status server --json | jq -e '.running and .capabilities.detached_server_daemon'
 podman exec "$cid" mkdir /workspace/chez-moi /workspace/lab
 test "$(podman logs "$cid" 2>&1 | grep -c 'Gondolin krun ready:' || true)" = 0
 podman exec -w /workspace/chez-moi "$cid" pi --offline --mode json --no-session -e /opt/pi/probe.mjs \
