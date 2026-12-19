@@ -1,10 +1,11 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { json } from "node:stream/consumers";
-import { VM, RealFSProvider, ReadonlyProvider, createHttpHooks } from "@earendil-works/gondolin";
+import { VM, RealFSProvider, ReadonlyProvider } from "@earendil-works/gondolin";
+import { github, currentToken } from "./github.mjs";
 
 // One container per mission. Only its coordinator and child processes see
 // the private socket; no agent gets a handle to the VM lifecycle.
@@ -12,13 +13,30 @@ const dir = "/tmp/pi-mission";
 await mkdir(dir, { mode: 0o700, recursive: true });
 const socket = `${dir}/exec.sock`;
 await rm(socket, { force: true });
-const { httpHooks } = createHttpHooks({ allowedHosts: [] });
+const { httpHooks, env } = github(process.env.PI_GITHUB_PROJECT, currentToken);
+// Initialize only presentation preferences, never credentials, from the host.
+if (existsSync("/opt/preferences")) {
+  const agent = "/home/pi/.pi/agent";
+  await mkdir(`${agent}/themes`, { recursive: true });
+  await mkdir("/home/pi/.config/herdr", { recursive: true });
+  for (const name of ["themes/nord.json", "fast-tui.json", "AGENTS.md"]) {
+    await copyFile(`/opt/preferences/${name}`, `${agent}/${name}`);
+  }
+  await copyFile("/opt/preferences/herdr.toml", "/home/pi/.config/herdr/config.toml");
+  const file = `${agent}/settings.json`;
+  const settings = JSON.parse(await readFile(file, "utf8"));
+  settings.theme = "nord";
+  settings.defaultProvider ??= "openai";
+  settings.defaultModel ??= "gpt-6.3-astra";
+  await writeFile(file, JSON.stringify(settings, null, 2), { mode: 0o600 });
+}
 const mounts = { "/workspace": new RealFSProvider("/workspace") };
 const skills = "/home/pi/.agents/skills";
 if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
 const vm = await VM.create({
   sandbox: { vmm: "krun", imagePath: "/opt/guest" },
   httpHooks,
+  env,
   allowWebSockets: false,
   vfs: { mounts },
 });

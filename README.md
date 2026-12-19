@@ -27,7 +27,18 @@ If present, `/home/pi/.agents/skills` is shared read-only with the guest.
 The `pi` launcher explicitly loads the router even for agents launched with
 `--no-extensions`. It redirects `read`, `write`, `edit`, `ls`, `find`, `grep`,
 `bash` and user shell commands. Guest HTTP destinations are denied by
-default. Pi and its extensions, Herdr coordination, project discovery and
+default. `PI_GITHUB_PROJECT=owner/repo` opens read-only REST access to
+that repository and public HTTPS Git fetches. Only REST receives the
+installation token from `/run/secrets/pi-github`, superseded by an atomic
+refresh to `/tmp/pi-mission/github-token` in tmpfs. The guest sees a
+placeholder. Leave this option unset for missions without GitHub access.
+
+Mount `/opt/preferences` read-only with `AGENTS.md`, `fast-tui.json`,
+`themes/nord.json` and `herdr.toml` to apply the dashboard preferences.
+Persist `/home/pi` in a dedicated named volume and use `pi auth login openai
+--no-browser` within the container for its independent login.
+
+Pi and its extensions, Herdr coordination, project discovery and
 container-side Git operations still execute in Podman. This is not a sandbox
 for arbitrary extensions or manual shell commands entered outside Pi.
 Do not mount the host home, credentials or container engine socket.
