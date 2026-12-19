@@ -1,19 +1,18 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { createServer } from "node:http";
 import { json } from "node:stream/consumers";
 import { VM, RealFSProvider, ReadonlyProvider } from "@earendil-works/gondolin";
 import { github, currentToken } from "./github.mjs";
 
-// One container per mission. Only its coordinator and child processes see
-// the private socket; no agent gets a handle to the VM lifecycle.
+// One Herdr runtime; a separate guest for each direct child of /workspace.
 const dir = "/tmp/pi-mission";
 await mkdir(dir, { mode: 0o700, recursive: true });
 const socket = `${dir}/exec.sock`;
 await rm(socket, { force: true });
-const { httpHooks, env } = github(process.env.PI_GITHUB_PROJECT, currentToken);
 // Initialize only presentation preferences, never credentials, from the host.
 if (existsSync("/opt/preferences")) {
   const agent = "/home/pi/.pi/agent";
@@ -30,27 +29,74 @@ if (existsSync("/opt/preferences")) {
   settings.defaultModel ??= "gpt-6.3-astra";
   await writeFile(file, JSON.stringify(settings, null, 2), { mode: 0o600 });
 }
-const mounts = { "/workspace": new RealFSProvider("/workspace") };
-const skills = "/home/pi/.agents/skills";
-if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
-const vm = await VM.create({
-  sandbox: { vmm: "krun", imagePath: "/opt/guest" },
-  httpHooks,
-  env,
-  allowWebSockets: false,
-  vfs: { mounts },
-});
+const missions = new Map();
+const idleMs = 30 * 60 * 1000;
+
+async function startGuest(root) {
+  const project = root === "/workspace/chez-moi" ? process.env.PI_GITHUB_PROJECT : undefined;
+  const { httpHooks, env } = github(project, currentToken);
+  const mounts = { [root]: new RealFSProvider(root) };
+  const skills = "/home/pi/.agents/skills";
+  if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
+  const vm = await VM.create({
+    sandbox: { vmm: "krun", imagePath: "/opt/guest" },
+    sessionLabel: root, httpHooks, env, allowWebSockets: false, vfs: { mounts },
+  });
+  try {
+    const probe = await vm.exec(["/bin/bash", "-ec", `
+      git config --global --add safe.directory "$PWD"
+      git config --global --add safe.directory "$PWD/*"
+      uname -r
+    `], { cwd: root });
+    if (!probe.ok) throw new Error("Guest preflight failed: " + probe.stderr);
+    console.log("Gondolin krun ready:", root, probe.stdout.trim());
+    return vm;
+  } catch (error) {
+    await vm.close();
+    throw error;
+  }
+}
+
+async function acquire(cwd) {
+  const name = /^\/workspace\/([a-zA-Z0-9][a-zA-Z0-9._-]*)(?:\/|$)/.exec(cwd)?.[1];
+  if (!name || resolve(cwd) !== cwd) throw new Error("Launch Pi inside /workspace/<mission>");
+  const root = `/workspace/${name}`;
+  if (await realpath(root) !== root) throw new Error("Mission roots cannot be symlinks");
+  let entry = missions.get(root);
+  if (!entry) {
+    // Install the promise before awaiting it: concurrent tools share one boot.
+    entry = { ready: startGuest(root), users: 0 };
+    missions.set(root, entry);
+    entry.ready.catch(() => missions.delete(root));
+  }
+  clearTimeout(entry.timer);
+  entry.users++;
+  const vm = await entry.ready;
+  return {
+    vm,
+    release() {
+      if (--entry.users !== 0) return;
+      entry.timer = setTimeout(() => {
+        missions.delete(root);
+        vm.close().catch(error => console.error("Guest cleanup:", error.message));
+      }, idleMs).unref();
+    },
+  };
+}
 
 const server = createServer(async (req, res) => {
   const abort = new AbortController();
   res.on("close", () => abort.abort());
+  let mission;
   try {
-    const { argv, cwd, stdin } = await json(req);
+    const { argv, cwd, stdin, origin } = await json(req);
     if (!Array.isArray(argv) || !argv.length || !argv.every(s => typeof s === "string")) {
       throw new Error("Expected guest argv");
     }
     // Never pass Pi's env, token or shell settings through to the guest.
-    const proc = vm.exec(argv, {
+    // A tool argument (e.g. find.path) must never select another VM.
+    mission = await acquire(origin);
+    const proc = mission.vm.exec(argv, {
       cwd, stdin, signal: abort.signal, stdout: "pipe", stderr: "pipe",
     });
     res.writeHead(200, { Trailer: "Exit-Code" });
@@ -63,19 +109,12 @@ const server = createServer(async (req, res) => {
   } catch (error) {
     if (res.headersSent) res.destroy();
     else res.writeHead(502).end(error.message);
+  } finally {
+    mission?.release();
   }
 });
 
 try {
-  // The guest runs as root, while the shared checkout belongs to uid 1000.
-  const probe = await vm.exec(["/bin/bash", "-ec", `
-    test -d /workspace
-    git config --global --add safe.directory /workspace
-    git config --global --add safe.directory '/workspace/*'
-    uname -r
-  `]);
-  if (!probe.ok) throw new Error("Guest preflight failed: " + probe.stderr);
-  console.log("Gondolin krun ready:", probe.stdout.trim());
   server.listen(socket);
   await once(server, "listening");
   const herdr = spawn("herdr", ["server"], { stdio: "inherit" });
@@ -85,6 +124,6 @@ try {
 } finally {
   server.close();
   server.closeAllConnections();
-  await vm.close();
+  await Promise.allSettled([...missions.values()].map(async entry => (await entry.ready).close()));
   await rm(dir, { recursive: true, force: true });
 }

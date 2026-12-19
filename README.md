@@ -1,11 +1,11 @@
-# Pi container
+# Agentic runtime
 
 Native Linux x86_64 runtime for rootless Podman. The separate
 `tdesaules-agentic/gondolin-image` project owns the development toolchains
 and guest kernel. No personal configuration or credentials belong in the image.
 
 ```sh
-podman build --format docker -t localhost/pi-container:phase4 .
+podman build --format docker -t localhost/agentic-runtime:phase4 .
 bash test.sh
 bash tests/mission.sh
 ```
@@ -15,19 +15,22 @@ The mission test requires KVM and a verified guest in `../gondolin-image/.build/
 Pi tools and a Herdsman delegation, then removes the execution socket to
 check that failures cannot silently run commands in the container.
 
-## One container per mission
+## One runtime, one guest per mission
 
-The default command boots one krun guest from `/opt/guest` before starting
-Herdr. The Lead and its children share that guest through a container-local
-Unix socket. Stopping the container discards the guest overlay. Put persistent
-changes in `/workspace`, the only writable project mount, and keep linked
-worktrees underneath it. Provide a separate volume for every mission.
+The default command starts Herdr without booting a VM. Launch Pi from
+`/workspace/<mission>` or a subdirectory. The first tool call creates a
+krun guest from `/opt/guest`. Each guest sees only its own mission tree.
+The Lead and its children share that guest via a container-local Unix socket.
+Keep linked worktrees under the same mission directory. Use a separate
+checkout in a sibling directory for an independent mission. Guest scratch
+data expires after 30 minutes without tool calls or at container shutdown;
+persist project changes in the workspace volume.
 If present, `/home/pi/.agents/skills` is shared read-only with the guest.
 
 The `pi` launcher explicitly loads the router even for agents launched with
 `--no-extensions`. It redirects `read`, `write`, `edit`, `ls`, `find`, `grep`,
 `bash` and user shell commands. Guest HTTP destinations are denied by
-default. `PI_GITHUB_PROJECT=owner/repo` opens read-only REST access to
+default. Only `/workspace/chez-moi` uses `PI_GITHUB_PROJECT=owner/repo` for read-only REST access to
 that repository and public HTTPS Git fetches. Only REST receives the
 installation token from `/run/secrets/pi-github`, superseded by an atomic
 refresh to `/tmp/pi-mission/github-token` in tmpfs. The guest sees a

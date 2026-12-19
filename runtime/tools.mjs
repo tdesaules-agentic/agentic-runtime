@@ -8,7 +8,7 @@ import {
 
 // Use the same path on both sides so worktrees keep their relative layout.
 // Failure to reach the guest is an error, never a request to execute locally.
-async function guest(argv, { cwd = "/workspace", stdin, signal, onData, timeout } = {}) {
+async function guest(argv, { cwd = process.cwd(), stdin, signal, onData, timeout } = {}) {
   const signals = [signal, timeout && AbortSignal.timeout(timeout * 1000)].filter(Boolean);
   const response = await new Promise((ok, fail) => {
     const req = request({
@@ -16,7 +16,7 @@ async function guest(argv, { cwd = "/workspace", stdin, signal, onData, timeout 
       signal: AbortSignal.any(signals),
     }, ok);
     req.on("error", fail);
-    req.end(JSON.stringify({ argv, cwd, stdin }));
+    req.end(JSON.stringify({ argv, cwd, stdin, origin: process.cwd() }));
   });
   const chunks = [];
   let bytes = 0;

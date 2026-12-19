@@ -1,5 +1,5 @@
 {
-  "name": "pi-container",
+  "name": "agentic-runtime",
   "private": true,
   "dependencies": {
     "@earendil-works/gondolin": "0.14.0",

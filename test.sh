@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-image=${PI_IMAGE:-localhost/pi-container:phase4}
+image=${PI_IMAGE:-localhost/agentic-runtime:phase4}
 podman run --rm -i --pull=never --network=none --cap-drop=ALL \
     --security-opt=no-new-privileges "$image" node --input-type=module < "$(dirname "$0")/tests/github.mjs"
 podman run --rm --pull=never --network=none --cap-drop=ALL \

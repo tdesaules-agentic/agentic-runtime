@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-image=${PI_IMAGE:-localhost/pi-container:phase4}
+image=${PI_IMAGE:-localhost/agentic-runtime:phase4}
 guest=$(realpath "${GUEST_DIR:-../gondolin-image/.build/guest}")
 test -s "$guest/manifest.json"
 tmp=$(mktemp -d)
@@ -12,10 +12,13 @@ echo "read-only skill" > "$tmp/skills/sample"
 cid=$(podman run -d --rm --pull=never --device=/dev/kvm --cap-drop=ALL \
     --security-opt=no-new-privileges --memory=4g --pids-limit=256 \
     -v "$guest:/opt/guest:ro,Z" -v "$tmp/probe.mjs:/opt/pi/probe.mjs:ro,Z" \
-    -v "$tmp/skills:/home/pi/.agents/skills:ro,Z" -e CONTAINER_MARKER=container "$image")
+    -v "$tmp/skills:/home/pi/.agents/skills:ro,Z" -e CONTAINER_MARKER=container \
+    -e PI_GITHUB_PROJECT=tdesaules/chez-moi "$image")
 podman exec "$cid" timeout 30 sh -c 'until test -S /home/pi/.config/herdr/herdr.sock; do sleep .2; done'
 podman exec "$cid" herdr status server
-podman exec "$cid" pi --offline --mode json --no-session -e /opt/pi/probe.mjs \
+podman exec "$cid" mkdir /workspace/chez-moi /workspace/lab
+test "$(podman logs "$cid" 2>&1 | grep -c 'Gondolin krun ready:' || true)" = 0
+podman exec -w /workspace/chez-moi "$cid" pi --offline --mode json --no-session -e /opt/pi/probe.mjs \
     --model probe/local --tools bash,read,write,edit,ls,grep,find -p probe > "$tmp/events"
 jq -es '
   [.[] | select(.type=="tool_execution_end")] as $calls |
@@ -25,12 +28,12 @@ jq -es '
     (.[4] | contains("a file.txt")) and (.[5] | contains("a file.txt")) and
     (.[6] | contains("updated")))
 ' "$tmp/events" || { jq -c 'select(.type=="tool_execution_end")' "$tmp/events"; exit 1; }
-podman exec "$cid" sh -ec 'test ! -e /tmp/guest-only; test "$(cat shared.txt)" = shared'
+podman exec "$cid" sh -ec 'test ! -e /tmp/guest-only; test "$(cat /workspace/chez-moi/shared.txt)" = shared'
 
 # A separate Pi process with extension discovery disabled, as for restricted
 # agents, must see the same guest and cannot write to the skill catalog.
 rpc() {
-    podman exec -i "$cid" node --input-type=module - "$1" <<'JS'
+    podman exec -i -w "/workspace/${2:-chez-moi}" "$cid" node --input-type=module - "$1" <<'JS'
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 const pi = spawn("pi", ["--offline", "--no-extensions", "--mode", "rpc", "--no-session"]);
@@ -49,6 +52,11 @@ JS
 }
 rpc 'cat "/tmp/guest-only/a file.txt"; cat /home/pi/.agents/skills/sample; ! touch /home/pi/.agents/skills/x' |
     jq -e '.success and .data.exitCode==0 and (.data.output|contains("updatedread-only skill"))'
+rpc 'test -z "$GH_TOKEN" && test ! -e /tmp/guest-only && test ! -e /workspace/chez-moi && touch /tmp/lab-only' lab |
+    jq -e '.success and .data.exitCode==0'
+rpc 'test -n "$GH_TOKEN" && test ! -e /tmp/lab-only && test ! -e /workspace/lab' |
+    jq -e '.success and .data.exitCode==0'
+test "$(podman logs "$cid" 2>&1 | grep -c 'Gondolin krun ready:')" = 2
 
 podman exec -i "$cid" sh -ec 'mkdir -p ~/.pi/agent/agents; cat > ~/.pi/agent/agents/guest-reader.md' <<'EOF'
 ---
@@ -63,7 +71,7 @@ noSkills: true
 Read only the marker.
 EOF
 herdr() { podman exec "$cid" herdr "$@"; }
-pane=$(herdr workspace create --cwd /workspace | jq -r .result.root_pane.pane_id)
+pane=$(herdr workspace create --cwd /workspace/chez-moi | jq -r .result.root_pane.pane_id)
 herdr agent start lead --kind pi --pane "$pane" --timeout 15000 -- \
     --offline -e /opt/pi/probe.mjs --model probe/lead >/dev/null || {
     herdr pane read "$pane" --lines 40
@@ -78,15 +86,16 @@ podman exec "$cid" sh -ec 'test "$(grep -rl GUEST_READ_OK ~/.pi/agent/sessions |
 
 # Worktrees must resolve under /workspace on both sides of the boundary.
 podman exec "$cid" sh -ec '
+    cd /workspace/chez-moi
     git add shared.txt
     git -c user.name=test -c user.email=test@example.invalid commit -qm test
-    git worktree add -q -b review /workspace/review'
-rpc 'git -C /workspace/review branch --show-current' |
+    git worktree add -q -b review /workspace/chez-moi/review'
+rpc 'git -C /workspace/chez-moi/review branch --show-current' |
     jq -e '.success and .data.exitCode==0 and (.data.output|contains("review"))'
 podman exec "$cid" rm /tmp/pi-mission/exec.sock
 rpc 'touch /tmp/unsafe-fallback' | jq -e '.success == false'
 podman exec "$cid" test ! -e /tmp/unsafe-fallback
-podman exec "$cid" pi --offline --mode json --no-session -e /opt/pi/probe.mjs \
+podman exec -w /workspace/chez-moi "$cid" pi --offline --mode json --no-session -e /opt/pi/probe.mjs \
     --model probe/local --tools bash,read,write,edit,ls,grep,find -p probe |
     jq -es '[.[] | select(.type=="tool_execution_end")] | length == 8 and all(.isError)'
 podman exec "$cid" test ! -e /tmp/guest-only
