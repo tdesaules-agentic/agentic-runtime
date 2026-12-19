@@ -59,3 +59,19 @@ Without that mount, the runtime does not start SSH.
 Node is pinned to the upstream x86_64 binary because the Fedora Node 24 build
 crashed on interactive startup with this extension set. Update the SHA-256
 alongside the Node and Herdr version pins and rerun the mission test.
+
+## Distribution
+
+The development workflow retains a native AMD64 `image.oci.tar` and
+`build.json` for seven days. The checksum binds the archive to the push;
+the build receipt alone does not qualify it for GHCR.
+
+Load the verified archive into rootless Podman and use its image ID with
+the extracted guest candidate on a disposable SELinux enforcing KVM host:
+
+```sh
+PI_IMAGE="$RUNTIME_ID" bash test.sh
+PI_IMAGE="$RUNTIME_ID" GUEST_DIR="$GUEST_DIR" bash tests/mission.sh
+```
+
+Maintenance uses `BOT_APP_ID` and `BOT_APP_PRIVATE_KEY` on main.

@@ -1,0 +1,20 @@
+name: maintenance
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * 1'
+permissions:
+  contents: read
+  packages: read
+concurrency:
+  group: maintenance
+  cancel-in-progress: false
+jobs:
+  maintenance:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: tdesaules/github-actions/composites/maintenance@5a6372cac0dfb2a1b440c633c96ad8e5d17937e3
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}

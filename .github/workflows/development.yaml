@@ -1,0 +1,47 @@
+name: development
+run-name: '(${{ github.ref_type }}/${{ github.ref_name }}) : development'
+on:
+  push:
+    branches: ['**']
+    tags: ['**']
+permissions:
+  contents: read
+concurrency:
+  group: development-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' }}
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    outputs:
+      checks: ${{ steps.plan.outputs.checks }}
+      files: ${{ steps.plan.outputs.files }}
+      full: ${{ steps.plan.outputs.full }}
+    steps:
+      - id: plan
+        uses: tdesaules/github-actions/composites/agentic/check@ce93a394cbd97435eef85956bd37a58bea01edc1
+  lint:
+    needs: check
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: tdesaules/github-actions/composites/agentic/lint@ce93a394cbd97435eef85956bd37a58bea01edc1
+        with:
+          checks: ${{ needs.check.outputs.checks }}
+          json: '["package.json","package-lock.json","renovate.json","settings.json"]'
+  agentic-runtime:
+    needs: [check, lint]
+    if: >-
+      needs.check.outputs.full == 'true' ||
+      contains(needs.check.outputs.files, 'runtime/') ||
+      contains(needs.check.outputs.files, 'tests/') ||
+      contains(needs.check.outputs.files, 'test.sh') ||
+      contains(needs.check.outputs.files, 'Containerfile') ||
+      contains(needs.check.outputs.files, '.containerignore') ||
+      contains(needs.check.outputs.files, 'package') ||
+      contains(needs.check.outputs.files, 'settings.json') ||
+      contains(needs.check.outputs.files, '.github/workflows/development.yaml')
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: tdesaules/github-actions/composites/agentic/build@ce93a394cbd97435eef85956bd37a58bea01edc1
