@@ -1,0 +1,19 @@
+name: release
+run-name: '(${{ github.ref_type }}/${{ github.ref_name }}): release'
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-prepare
+  cancel-in-progress: false
+jobs:
+  release-prepare:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - name: Prepare the runtime release on main
+        uses: tdesaules/github-actions/composites/agentic/release-prepare@176b6e06757735ee1f78e897b5561c3e635396f2
+        with:
+          app-id: ${{ vars.BOT_APP_ID }}
+          private-key: ${{ github.ref == 'refs/heads/main' && secrets.BOT_APP_PRIVATE_KEY || '' }}
