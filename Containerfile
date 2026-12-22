@@ -1,4 +1,5 @@
-FROM quay.io/fedora/fedora-minimal:45@sha256:8893c5c9963cafd562ad2dded7c7ffd50c3e15a59640189391a660d2c48a1b4d AS base
+# Quay retires superseded Fedora manifests; follow the major release tag.
+FROM quay.io/fedora/fedora-minimal:45 AS base
 # Fedora mirrors rotate patch levels; consume the current Fedora 45 fixes.
 # hadolint ignore=DL3041
 RUN microdnf install -y --setopt=install_weak_deps=0 libatomic libstdc++ ca-certificates git-core qemu-img procps-ng \
