@@ -1,4 +1,5 @@
 name: maintenance
+run-name: '(${{ github.ref_type }}/${{ github.ref_name }}): ${{ github.workflow }}'
 on:
   workflow_dispatch:
   schedule:
@@ -17,4 +18,4 @@ jobs:
       - uses: tdesaules/github-actions/composites/maintenance@5a6372cac0dfb2a1b440c633c96ad8e5d17937e3
         with:
           app-id: ${{ vars.BOT_APP_ID }}
-          private-key: ${{ secrets.BOT_APP_PRIVATE_KEY }}
+          private-key: ${{ github.ref == 'refs/heads/main' && secrets.BOT_APP_PRIVATE_KEY || '' }}

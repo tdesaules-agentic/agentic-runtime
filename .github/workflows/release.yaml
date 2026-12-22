@@ -1,5 +1,5 @@
 name: release
-run-name: '(${{ github.ref_type }}/${{ github.ref_name }}): release'
+run-name: '(${{ github.ref_type }}/${{ github.ref_name }}): ${{ github.workflow }}'
 on:
   workflow_dispatch:
 permissions:

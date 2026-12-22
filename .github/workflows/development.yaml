@@ -1,5 +1,5 @@
 name: development
-run-name: '(${{ github.ref_type }}/${{ github.ref_name }}) : development'
+run-name: '(${{ github.ref_type }}/${{ github.ref_name }}): ${{ github.workflow }}'
 on:
   push:
     branches: ['**']
@@ -42,6 +42,6 @@ jobs:
       contains(needs.check.outputs.files, 'settings.json') ||
       contains(needs.check.outputs.files, '.github/workflows/development.yaml')
     runs-on: ubuntu-26.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: tdesaules/github-actions/composites/agentic/build@ce93a394cbd97435eef85956bd37a58bea01edc1
