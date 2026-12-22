@@ -2,6 +2,15 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended"],
   "automerge": false,
+  "semanticCommits": "enabled",
+  "semanticCommitScope": "deps",
+  "commitBody": "Keep the runtime on supported upstream revisions and receive dependency fixes.",
+  "packageRules": [
+    {
+      "matchManagers": ["github-actions"],
+      "semanticCommitScope": "actions"
+    }
+  ],
   "customManagers": [
     {
       "customType": "regex",
