@@ -62,9 +62,16 @@ alongside the Node and Herdr version pins and rerun the mission test.
 
 ## Distribution
 
-The development workflow retains a native AMD64 `image.oci.tar` and
-`build.json` for seven days. The checksum binds the archive to the push;
-the build receipt alone does not qualify it for GHCR.
+On selected pushes, `development` builds the Linux AMD64 runtime and boots
+the pinned Gondolin companion under rootless KVM. The qualified artifact
+contains the OCI archive, build and test receipts and mission results for
+seven days. Branch runs do not publish.
+
+Dispatch `release` on `main` to prepare an annotated version tag. The tag
+run qualifies its own archive, publishes the tested manifest to
+`ghcr.io/tdesaules-agentic/agentic-runtime` and attaches evidence to the
+GitHub Release. Use the digest in `release-evidence.json`. If a tag attempt
+needs fresh qualification, rerun all jobs so their attempt IDs match.
 
 Load the verified archive into rootless Podman and use its image ID with
 the extracted guest candidate on a disposable SELinux enforcing KVM host:
