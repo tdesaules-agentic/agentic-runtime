@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: development-${{ github.ref }}
+  group: ${{ github.ref_type == 'tag' && 'agentic-publication' || format('development-{0}', github.ref) }}
   cancel-in-progress: ${{ github.ref_type == 'branch' }}
 jobs:
   check:
@@ -15,33 +15,72 @@ jobs:
     timeout-minutes: 10
     outputs:
       checks: ${{ steps.plan.outputs.checks }}
-      files: ${{ steps.plan.outputs.files }}
-      full: ${{ steps.plan.outputs.full }}
+      build: ${{ steps.plan.outputs.build }}
+      tag: ${{ steps.plan.outputs.tag }}
     steps:
       - id: plan
-        uses: tdesaules/github-actions/composites/agentic/check@ce93a394cbd97435eef85956bd37a58bea01edc1
+        uses: tdesaules/github-actions/composites/agentic/check@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
   lint:
-    needs: check
+    needs: [check]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: tdesaules/github-actions/composites/agentic/lint@ce93a394cbd97435eef85956bd37a58bea01edc1
+      - uses: tdesaules/github-actions/composites/agentic/lint@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
         with:
           checks: ${{ needs.check.outputs.checks }}
           json: '["package.json","package-lock.json","renovate.json","settings.json"]'
   agentic-runtime:
     needs: [check, lint]
-    if: >-
-      needs.check.outputs.full == 'true' ||
-      contains(needs.check.outputs.files, 'runtime/') ||
-      contains(needs.check.outputs.files, 'tests/') ||
-      contains(needs.check.outputs.files, 'test.sh') ||
-      contains(needs.check.outputs.files, 'Containerfile') ||
-      contains(needs.check.outputs.files, '.containerignore') ||
-      contains(needs.check.outputs.files, 'package') ||
-      contains(needs.check.outputs.files, 'settings.json') ||
-      contains(needs.check.outputs.files, '.github/workflows/development.yaml')
+    if: ${{ needs.check.outputs.build == 'true' }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    outputs:
+      digest: ${{ steps.native.outputs.digest }}
+      artifact-id: ${{ steps.native.outputs.artifact-id }}
     steps:
-      - uses: tdesaules/github-actions/composites/agentic/build@ce93a394cbd97435eef85956bd37a58bea01edc1
+      - id: native
+        uses: tdesaules/github-actions/composites/agentic/build@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+  publish:
+    needs: [check, lint, agentic-runtime]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' &&
+          needs.check.result == 'success' && needs.check.outputs.tag == github.ref_name &&
+          needs.lint.result == 'success' && needs.check.outputs.build == 'true' &&
+          needs['agentic-runtime'].result == 'success' }}
+    permissions:
+      actions: read
+      contents: read
+      packages: write
+      id-token: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    outputs:
+      reference: ${{ steps.distribute.outputs.reference }}
+    steps:
+      - id: distribute
+        uses: tdesaules/github-actions/composites/agentic/publish@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+        with:
+          artifact-id: ${{ needs['agentic-runtime'].outputs.artifact-id }}
+          digest: ${{ needs['agentic-runtime'].outputs.digest }}
+          token: ${{ github.token }}
+  release:
+    needs: [check, lint, agentic-runtime, publish]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref_type == 'tag' &&
+          needs.check.result == 'success' && needs.check.outputs.tag == github.ref_name &&
+          needs.lint.result == 'success' && needs.check.outputs.build == 'true' &&
+          needs['agentic-runtime'].result == 'success' && needs.publish.result == 'success' }}
+    permissions:
+      actions: read
+      contents: write
+      packages: read
+      id-token: write
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: tdesaules/github-actions/composites/agentic/release@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+        with:
+          artifact-id: ${{ needs['agentic-runtime'].outputs.artifact-id }}
+          digest: ${{ needs['agentic-runtime'].outputs.digest }}
+          reference: ${{ needs.publish.outputs.reference }}
+          token: ${{ github.token }}
