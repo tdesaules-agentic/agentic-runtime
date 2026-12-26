@@ -5,7 +5,20 @@ image=${PI_IMAGE:-localhost/agentic-runtime:phase4}
 guest=$(realpath "${GUEST_DIR:-../gondolin-image/.build/guest}")
 test -s "$guest/manifest.json"
 tmp=$(mktemp -d)
-trap 'if [[ -n ${cid:-} ]]; then podman rm -f "$cid" >/dev/null; fi; rm -rf "$tmp"' EXIT
+cleanup() {
+    local status=$?
+    if [[ -n ${cid:-} ]]; then
+        if (( status != 0 )); then
+            podman logs "$cid" 2>&1 |
+                grep -E '^Gondolin krun ready:|^Guest cleanup:|^\[qemu\] ' |
+                tail -60 >&2 || true
+            podman exec "$cid" cat /sys/fs/cgroup/memory.events /sys/fs/cgroup/pids.events >&2 || true
+        fi
+        podman rm -f "$cid" >/dev/null || true
+    fi
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
 cp tests/probe.mjs "$tmp/"
 mkdir "$tmp/skills"
 echo "read-only skill" > "$tmp/skills/sample"
@@ -13,6 +26,7 @@ cid=$(podman run -d --rm --pull=never --device=/dev/kvm --cap-drop=ALL \
     --security-opt=no-new-privileges --memory=4g --pids-limit=256 \
     -v "$guest:/opt/guest:ro,Z" -v "$tmp/probe.mjs:/opt/pi/probe.mjs:ro,Z" \
     -v "$tmp/skills:/home/pi/.agents/skills:ro,Z" -e CONTAINER_MARKER=container \
+    -e GONDOLIN_DEBUG=protocol -e RUST_BACKTRACE=1 \
     -e PI_GITHUB_PROJECT=tdesaules/chez-moi "$image")
 podman exec "$cid" timeout 30 sh -c 'until test -S /home/pi/.config/herdr/herdr.sock; do sleep .2; done'
 podman exec "$cid" herdr status server --json | jq -e '.running and .capabilities.detached_server_daemon'
@@ -52,11 +66,21 @@ JS
 }
 rpc 'cat "/tmp/guest-only/a file.txt"; cat /home/pi/.agents/skills/sample; ! touch /home/pi/.agents/skills/x' |
     jq -e '.success and .data.exitCode==0 and (.data.output|contains("updatedread-only skill"))'
-# Test the guest environment, never expand the host's token.
-rpc '! printenv GH_TOKEN >/dev/null && test ! -e /tmp/guest-only && test ! -e /workspace/chez-moi && touch /tmp/lab-only' lab |
-    jq -e '.success and .data.exitCode==0'
-rpc 'printenv GH_TOKEN >/dev/null && test ! -e /tmp/lab-only && test ! -e /workspace/lab' |
-    jq -e '.success and .data.exitCode==0'
+# Report the failed isolation boundary without printing credential values.
+check_isolation() {
+    rpc "$2" "$1" | jq -e --arg mission "$1" '
+      if .success and .data.exitCode == 0 then true
+      else error("\($mission): \(.error // .data.output // "no RPC result")") end'
+}
+check_isolation lab '
+    if printenv GH_TOKEN >/dev/null; then echo "unexpected GitHub access"; exit 1; fi
+    test ! -e /tmp/guest-only || { echo "shared guest overlay"; exit 1; }
+    test ! -e /workspace/chez-moi || { echo "visible sibling workspace"; exit 1; }
+    touch /tmp/lab-only'
+check_isolation chez-moi '
+    printenv GH_TOKEN >/dev/null || { echo "missing GitHub placeholder"; exit 1; }
+    test ! -e /tmp/lab-only || { echo "shared lab overlay"; exit 1; }
+    test ! -e /workspace/lab || { echo "visible lab workspace"; exit 1; }'
 test "$(podman logs "$cid" 2>&1 | grep -c 'Gondolin krun ready:')" = 2
 
 podman exec -i "$cid" sh -ec 'mkdir -p ~/.pi/agent/agents; cat > ~/.pi/agent/agents/guest-reader.md' <<'EOF'
