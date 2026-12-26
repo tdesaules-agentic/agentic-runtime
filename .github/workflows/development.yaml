@@ -19,13 +19,13 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
     steps:
       - id: plan
-        uses: tdesaules/github-actions/composites/agentic/check@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+        uses: tdesaules/github-actions/composites/agentic/check@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
   lint:
     needs: [check]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: tdesaules/github-actions/composites/agentic/lint@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+      - uses: tdesaules/github-actions/composites/agentic/lint@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
         with:
           checks: ${{ needs.check.outputs.checks }}
           json: '["package.json","package-lock.json","renovate.json","settings.json"]'
@@ -39,7 +39,10 @@ jobs:
       artifact-id: ${{ steps.native.outputs.artifact-id }}
     steps:
       - id: native
-        uses: tdesaules/github-actions/composites/agentic/build@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+        uses: tdesaules/github-actions/composites/agentic/build@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
+        env:
+          # Map the runner's /dev/kvm ACL to the runtime's unprivileged user.
+          PODMAN_USERNS: keep-id:uid=1000,gid=1000
   publish:
     needs: [check, lint, agentic-runtime]
     if: >-
@@ -58,7 +61,7 @@ jobs:
       reference: ${{ steps.distribute.outputs.reference }}
     steps:
       - id: distribute
-        uses: tdesaules/github-actions/composites/agentic/publish@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+        uses: tdesaules/github-actions/composites/agentic/publish@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
         with:
           artifact-id: ${{ needs['agentic-runtime'].outputs.artifact-id }}
           digest: ${{ needs['agentic-runtime'].outputs.digest }}
@@ -78,7 +81,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
-      - uses: tdesaules/github-actions/composites/agentic/release@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+      - uses: tdesaules/github-actions/composites/agentic/release@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
         with:
           artifact-id: ${{ needs['agentic-runtime'].outputs.artifact-id }}
           digest: ${{ needs['agentic-runtime'].outputs.digest }}

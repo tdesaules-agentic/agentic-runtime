@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     steps:
-      - uses: tdesaules/github-actions/composites/maintenance@6fefea9f5ccfd55cfecd526ff5b033a1a8c75c12
+      - uses: tdesaules/github-actions/composites/maintenance@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
         with:
           app-id: ${{ vars.BOT_APP_ID }}
           private-key: ${{ github.ref == 'refs/heads/main' && secrets.BOT_APP_PRIVATE_KEY || '' }}
