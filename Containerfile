@@ -9,7 +9,7 @@ ENV PATH="/usr/local/bin:/opt/pi/node_modules/.bin:/usr/bin"
 FROM base AS build
 # hadolint ignore=DL3041
 RUN microdnf install -y --setopt=install_weak_deps=0 tar xz && microdnf clean all
-ARG NODE_VERSION=26.13.1
+ARG NODE_VERSION=26.15.1
 RUN curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" -o /tmp/node.tar.xz \
     && echo '5c063e46bab0fbc1c17cc445d7ff129cbdcd0471be6ed83b6ab864f8143bc864  /tmp/node.tar.xz' > /tmp/node.sha256 \
     && sha256sum -c /tmp/node.sha256 \
