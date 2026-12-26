@@ -39,10 +39,7 @@ jobs:
       artifact-id: ${{ steps.native.outputs.artifact-id }}
     steps:
       - id: native
-        uses: tdesaules/github-actions/composites/agentic/build@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
-        env:
-          # Map the runner's /dev/kvm ACL to the runtime's unprivileged user.
-          PODMAN_USERNS: keep-id:uid=1000,gid=1000
+        uses: tdesaules/github-actions/composites/agentic/build@5bf23cce8ea3f716178e39a3e993b3ac8fcdf4cb
   publish:
     needs: [check, lint, agentic-runtime]
     if: >-
