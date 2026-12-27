@@ -19,13 +19,13 @@ jobs:
       tag: ${{ steps.plan.outputs.tag }}
     steps:
       - id: plan
-        uses: tdesaules/github-actions/composites/agentic/check@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
+        uses: tdesaules/github-actions/composites/agentic/check@a17c97fd26a28e0300be1e4e3412fcbcef0530a8
   lint:
     needs: [check]
     runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
-      - uses: tdesaules/github-actions/composites/agentic/lint@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
+      - uses: tdesaules/github-actions/composites/agentic/lint@a17c97fd26a28e0300be1e4e3412fcbcef0530a8
         with:
           checks: ${{ needs.check.outputs.checks }}
           json: '["package.json","package-lock.json","renovate.json","settings.json"]'
@@ -39,7 +39,7 @@ jobs:
       artifact-id: ${{ steps.native.outputs.artifact-id }}
     steps:
       - id: native
-        uses: tdesaules/github-actions/composites/agentic/build@5bf23cce8ea3f716178e39a3e993b3ac8fcdf4cb
+        uses: tdesaules/github-actions/composites/agentic/build@a17c97fd26a28e0300be1e4e3412fcbcef0530a8
   publish:
     needs: [check, lint, agentic-runtime]
     if: >-
@@ -58,7 +58,7 @@ jobs:
       reference: ${{ steps.distribute.outputs.reference }}
     steps:
       - id: distribute
-        uses: tdesaules/github-actions/composites/agentic/publish@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
+        uses: tdesaules/github-actions/composites/agentic/publish@a17c97fd26a28e0300be1e4e3412fcbcef0530a8
         with:
           artifact-id: ${{ needs['agentic-runtime'].outputs.artifact-id }}
           digest: ${{ needs['agentic-runtime'].outputs.digest }}
@@ -78,7 +78,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
-      - uses: tdesaules/github-actions/composites/agentic/release@c41c04e4831aec4f8c5cd4a3746e3f45acd254e2
+      - uses: tdesaules/github-actions/composites/agentic/release@a17c97fd26a28e0300be1e4e3412fcbcef0530a8
         with:
           artifact-id: ${{ needs['agentic-runtime'].outputs.artifact-id }}
           digest: ${{ needs['agentic-runtime'].outputs.digest }}
