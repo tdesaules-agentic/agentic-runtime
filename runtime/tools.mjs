@@ -1,4 +1,7 @@
 import { request } from "node:http";
+import { execFile } from "node:child_process";
+import { setTimeout as delay } from "node:timers/promises";
+import { promisify } from "node:util";
 import { extname, resolve } from "node:path";
 import {
   createBashToolDefinition, createEditToolDefinition, createFindToolDefinition,
@@ -74,7 +77,27 @@ function files(signal) {
   };
 }
 
+// Herdr can briefly list a newly allocated pane with neither agent nor
+// session. Wait for its Pi report to become observable before Herdsman
+// checks placement. Never substitute identity data or retry a conflict.
+async function waitForRegistration(event, ctx) {
+  const pane = process.env.HERDR_PANE_ID;
+  if (ctx.mode !== "tui" || event.reason !== "startup" || !pane || !process.env.HERDR_SOCKET_PATH) return;
+  const deadline = performance.now() + 2000;
+  while (performance.now() < deadline) {
+    try {
+      const { stdout } = await promisify(execFile)("herdr", ["agent", "list"], { timeout: 500 });
+      const rows = JSON.parse(stdout).result.agents.filter(a => a.pane_id === pane);
+      if (rows.length > 1 || rows[0]?.agent || rows[0]?.agent_session) return;
+    } catch {
+      return; // Herdsman owns the authoritative decision and error reporting.
+    }
+    await delay(50);
+  }
+}
+
 export default function route(pi) {
+  pi.on("session_start", waitForRegistration);
   const cwd = process.cwd();
   for (const create of [createReadToolDefinition, createWriteToolDefinition,
     createEditToolDefinition, createLsToolDefinition, createFindToolDefinition]) {

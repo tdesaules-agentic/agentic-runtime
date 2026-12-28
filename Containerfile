@@ -26,8 +26,9 @@ RUN curl -fsSL --retry 3 "https://github.com/herdrdev/herdr/releases/download/v$
     && PI_CODING_AGENT_DIR=/opt/pi herdr integration install pi
 
 FROM base AS final
+# Pi checks for its search tools in the coordinator, outside the guest.
 # hadolint ignore=DL3041
-RUN microdnf install -y --setopt=install_weak_deps=0 openssh-server \
+RUN microdnf install -y --setopt=install_weak_deps=0 openssh-server fd-find ripgrep tar gzip \
     && microdnf clean all
 COPY --from=build /usr/local/bin/node /usr/local/bin/node
 COPY --from=build /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE

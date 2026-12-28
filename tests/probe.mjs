@@ -18,13 +18,16 @@ export default function probe(pi) {
   const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   pi.registerProvider("probe", {
     baseUrl: "http://localhost.invalid", apiKey: "fixture", api: "probe-api",
-    models: ["local", "lead", "worker"].map(id => ({
+    models: ["local", "lead", "worker", "chief"].map(id => ({
       id, name: id, reasoning: false, input: ["text"], cost,
       contextWindow: 100000, maxTokens: 1000,
     })),
     streamSimple(model, context) {
       const stream = createAssistantMessageEventStream();
       const tasks = {
+        chief: [["start_coordinator", {
+          role: "lead", definition: "orchestrator-lead", workspace: process.env.PROBE_WORKSPACE,
+        }]],
         local: calls,
         lead: [["delegate_agent", { definition: "guest-reader", task: "Read the guest marker" }]],
         worker: [["read", { path: file }]],
