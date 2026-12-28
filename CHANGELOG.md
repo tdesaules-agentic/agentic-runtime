@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+- Merge pull request #12 from tdesaules-agentic/fix/pi-startup (d48edaa)
+- fix(runtime): register Herdr panes before Herdsman admits a Lead (8dd22c3)
+- fix(runtime): ship Pi search and archive tools in the final image (82591e6)
+
 ## 0.1.0
 
 - ci(actions): pin all delivery workflows to catalog 1.21.0 (53d1987)
