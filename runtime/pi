@@ -3,5 +3,10 @@ case "${1:-}" in
     auth|install|remove|uninstall|update|list|config|mcp)
         exec /opt/pi/node_modules/.bin/pi "$@" ;;
 esac
-# Herdsman agents may disable extension discovery. Explicit extensions still load.
-exec /opt/pi/node_modules/.bin/pi --no-approve --no-mcp --exclude-tools powershell -e /opt/pi/runtime/tools.mjs "$@"
+# Explicit extensions survive --no-extensions. Register Herdr's session
+# reporter before the readiness check and Herdsman's admission handler.
+set -- -e /opt/pi/runtime/tools.mjs "$@"
+if [ "${HERDR_ENV:-}" = 1 ]; then
+    set -- -e "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/herdr-agent-state.ts" "$@"
+fi
+exec /opt/pi/node_modules/.bin/pi --no-approve --no-mcp --exclude-tools powershell "$@"

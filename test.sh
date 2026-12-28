@@ -10,6 +10,10 @@ podman run --rm --pull=never --network=none --cap-drop=ALL \
         test ! -e /run/podman/podman.sock
         test ! -s "$HOME/.pi/agent/auth.json" || test "$(cat "$HOME/.pi/agent/auth.json")" = "{}"
         test -w /workspace
+        fd --version
+        rg --version
+        tar --version
+        gzip --version
         herdr --version
         pi --version
         qemu-img --version
@@ -19,3 +23,4 @@ echo '{"type":"get_commands"}' | podman run --rm -i --pull=never \
     "$image" pi --mode rpc --no-session |
     jq -es 'any(.[]; .command == "get_commands" and .success and
       ([.data.commands[].name] | contains(["herdsman", "fast-tui"])))'
+bash "$(dirname "$0")/tests/coordinator.sh" "$image"
