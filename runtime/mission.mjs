@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -32,7 +33,15 @@ if (existsSync("/opt/preferences")) {
   await writeFile(file, JSON.stringify(settings, null, 2), { mode: 0o600 });
 }
 const missions = new Map();
-const idleMs = 30 * 60 * 1000;
+function limit(name, fallback, min, max) {
+  const value = Number(process.env[name] ?? fallback);
+  if (!Number.isSafeInteger(value) || value < min || value > max) throw Error(`Invalid ${name}`);
+  return value;
+}
+const idleMs = limit("PI_GUEST_IDLE_SECONDS", 1800, 1, 86400) * 1000;
+const maxGuests = limit("PI_GUEST_LIMIT", 4, 1, 32);
+const cpus = limit("PI_GUEST_CPUS", 2, 1, 32);
+const memory = `${limit("PI_GUEST_MEMORY_MIB", 1024, 512, 32768)}M`;
 
 async function startGuest(root) {
   const env = Object.hasOwn(githubMissions, root.slice("/workspace/".length)) ? { ...githubEnv } : {};
@@ -47,6 +56,7 @@ async function startGuest(root) {
   if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
   const vm = await VM.create({
     sandbox: { vmm: "krun", imagePath: "/opt/guest" },
+    cpus, memory, rootfs: { mode: "cow" },
     sessionLabel: root, httpHooks, env, allowWebSockets: true, vfs: { mounts },
   });
   try {
@@ -64,15 +74,20 @@ async function startGuest(root) {
   }
 }
 
-async function acquire(cwd) {
+async function acquire(cwd, requested) {
   const name = /^\/workspace\/([a-zA-Z0-9][a-zA-Z0-9._-]*)(?:\/|$)/.exec(cwd)?.[1];
   if (!name || resolve(cwd) !== cwd) throw new Error("Launch Pi inside /workspace/<mission>");
   const root = `/workspace/${name}`;
+  if (typeof requested !== "string" || resolve(requested) !== requested ||
+      (requested.startsWith("/workspace/") && requested !== root && !requested.startsWith(`${root}/`))) {
+    throw new Error("Invalid guest working directory");
+  }
   if (await realpath(root) !== root) throw new Error("Mission roots cannot be symlinks");
   let entry = missions.get(root);
   if (!entry) {
     // Install the promise before awaiting it: concurrent tools share one boot.
-    entry = { ready: startGuest(root), users: 0 };
+    if (missions.size >= maxGuests) throw Error("Mission capacity reached");
+    entry = { ready: startGuest(root), users: 0, id: randomUUID() };
     missions.set(root, entry);
     entry.ready.catch(() => missions.delete(root));
   }
@@ -81,6 +96,7 @@ async function acquire(cwd) {
   const vm = await entry.ready;
   return {
     vm,
+    root, id: entry.id,
     release() {
       if (--entry.users !== 0) return;
       entry.timer = setTimeout(() => {
@@ -96,13 +112,21 @@ const server = createServer(async (req, res) => {
   res.on("close", () => abort.abort());
   let mission;
   try {
-    const { argv, cwd, stdin, origin } = await json(req);
+    const { argv, cwd, stdin, origin, caller, tool } = await json(req);
     if (!Array.isArray(argv) || !argv.length || !argv.every(s => typeof s === "string")) {
       throw new Error("Expected guest argv");
     }
     // Never pass Pi's env, token or shell settings through to the guest.
     // A tool argument (e.g. find.path) must never select another VM.
-    mission = await acquire(origin);
+    mission = await acquire(origin, cwd);
+    if (abort.signal.aborted) return;
+    if (process.env.PI_GUEST_AUDIT === "1") {
+      // Correlation only: Pi and its extensions are trusted coordinator code.
+      // Never log arguments, prompts, filenames, environment or output.
+      console.log(JSON.stringify({ event: "guest.exec", mission: mission.root, guest: mission.id,
+        caller: Number.isSafeInteger(caller) ? caller : null,
+        tool: ["bash", "read", "write", "edit", "find", "ls", "grep"].includes(tool) ? tool : "unknown" }));
+    }
     const proc = mission.vm.exec(argv, {
       cwd, stdin, signal: abort.signal, stdout: "pipe", stderr: "pipe",
     });

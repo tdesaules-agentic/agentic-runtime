@@ -5,8 +5,12 @@ case "${1:-}" in
 esac
 # Explicit extensions survive --no-extensions. Register Herdr's session
 # reporter before the readiness check and Herdsman's admission handler.
+if [ ! -s /opt/pi/runtime/tools.mjs ]; then
+    echo "Missing Gondolin tool router" >&2
+    exit 1
+fi
 set -- -e /opt/pi/runtime/tools.mjs "$@"
 if [ "${HERDR_ENV:-}" = 1 ]; then
     set -- -e "${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}/extensions/herdr-agent-state.ts" "$@"
 fi
-exec /opt/pi/node_modules/.bin/pi --no-approve --no-mcp --exclude-tools powershell "$@"
+exec /opt/pi/node_modules/.bin/pi --no-approve --no-mcp --no-builtin-tools --exclude-tools powershell "$@"

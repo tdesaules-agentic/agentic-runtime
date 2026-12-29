@@ -1,4 +1,5 @@
 import { request } from "node:http";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { execFile } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
@@ -8,6 +9,8 @@ import {
   createGrepToolDefinition, createLsToolDefinition, createReadToolDefinition,
   createWriteToolDefinition, truncateHead,
 } from "@earendil-works/pi-coding-agent";
+
+const toolContext = new AsyncLocalStorage();
 
 // Use the same path on both sides so worktrees keep their relative layout.
 // Failure to reach the guest is an error, never a request to execute locally.
@@ -19,7 +22,8 @@ async function guest(argv, { cwd = process.cwd(), stdin, signal, onData, timeout
       signal: AbortSignal.any(signals),
     }, ok);
     req.on("error", fail);
-    req.end(JSON.stringify({ argv, cwd, stdin, origin: process.cwd() }));
+    req.end(JSON.stringify({ argv, cwd, stdin, origin: process.cwd(),
+      caller: process.pid, tool: toolContext.getStore() ?? "bash" }));
   });
   const chunks = [];
   let bytes = 0;
@@ -101,10 +105,12 @@ export default function route(pi) {
   const cwd = process.cwd();
   for (const create of [createReadToolDefinition, createWriteToolDefinition,
     createEditToolDefinition, createLsToolDefinition, createFindToolDefinition]) {
+    const definition = create(cwd);
     pi.registerTool({
-      ...create(cwd),
+      ...definition,
       execute(id, params, signal, update, ctx) {
-        return create(cwd, { operations: files(signal) }).execute(id, params, signal, update, ctx);
+        return toolContext.run(definition.name, () =>
+          create(cwd, { operations: files(signal) }).execute(id, params, signal, update, ctx));
       },
     });
   }
@@ -120,7 +126,7 @@ export default function route(pi) {
       if (params.glob) args.push("-g", params.glob);
       if (params.context) args.push("-C", String(params.context));
       args.push("--", params.pattern, resolve(ctx?.cwd || cwd, params.path || "."));
-      const { exitCode, output } = await guest(args, { signal });
+      const { exitCode, output } = await toolContext.run("grep", () => guest(args, { signal }));
       if (exitCode > 1) throw new Error(output.toString());
       const truncated = truncateHead(output.toString(), { maxLines: params.limit ?? 100 });
       const text = exitCode === 1 ? "No matches found" :

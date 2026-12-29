@@ -18,19 +18,28 @@ export default function probe(pi) {
   const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
   pi.registerProvider("probe", {
     baseUrl: "http://localhost.invalid", apiKey: "fixture", api: "probe-api",
-    models: ["local", "lead", "worker", "chief"].map(id => ({
+    models: ["local", "lead", "worker", "child", "chief"].map(id => ({
       id, name: id, reasoning: false, input: ["text"], cost,
       contextWindow: 100000, maxTokens: 1000,
     })),
     streamSimple(model, context) {
       const stream = createAssistantMessageEventStream();
+      if (["worker", "child"].includes(model.id)) {
+        const active = pi.getActiveTools();
+        if (!active.includes("read") || ["write", "edit", "bash"].some(name => active.includes(name))) {
+          throw Error("Read-only agent received unexpected tool permissions");
+        }
+      }
       const tasks = {
         chief: [["start_coordinator", {
           role: "lead", definition: "orchestrator-lead", workspace: process.env.PROBE_WORKSPACE,
         }]],
         local: calls,
         lead: [["delegate_agent", { definition: "guest-reader", task: "Read the guest marker" }]],
-        worker: [["read", { path: file }]],
+        worker: [["read", { path: file }], ["delegate_agent", {
+          definition: "guest-child", task: "Read the guest marker independently",
+        }]],
+        child: [["read", { path: file }]],
       };
       const call = tasks[model.id][turn++];
       const received = context.messages.some(m => m.role === "toolResult" && m.toolName === "read"
