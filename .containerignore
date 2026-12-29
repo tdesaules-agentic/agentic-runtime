@@ -5,3 +5,4 @@
 !settings.json
 !runtime/
 !runtime/*
+!runtime/guest/*

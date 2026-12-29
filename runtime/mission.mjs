@@ -42,6 +42,7 @@ async function startGuest(root) {
     onRequest: githubAuth(root, githubMissions),
   });
   const mounts = { [root]: new RealFSProvider(root) };
+  mounts["/opt/agentic"] = new ReadonlyProvider(new RealFSProvider("/opt/pi/runtime/guest"));
   const skills = "/home/pi/.agents/skills";
   if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
   const vm = await VM.create({
