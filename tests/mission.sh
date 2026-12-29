@@ -27,7 +27,7 @@ cid=$(podman run -d --rm --pull=never --device=/dev/kvm --cap-drop=ALL \
     -v "$guest:/opt/guest:ro,Z" -v "$tmp/probe.mjs:/opt/pi/probe.mjs:ro,Z" \
     -v "$tmp/skills:/home/pi/.agents/skills:ro,Z" -e CONTAINER_MARKER=container \
     -e GONDOLIN_DEBUG=protocol -e RUST_BACKTRACE=1 \
-    -e PI_GITHUB_PROJECT=tdesaules/chez-moi "$image")
+    -e 'PI_GITHUB_MISSIONS={"chez-moi":{"project":"example/demo","access":"read"}}' "$image")
 podman exec "$cid" timeout 30 sh -c 'until test -S /home/pi/.config/herdr/herdr.sock; do sleep .2; done'
 podman exec "$cid" herdr status server --json | jq -e '.running and .capabilities.detached_server_daemon'
 podman exec "$cid" mkdir /workspace/chez-moi /workspace/lab

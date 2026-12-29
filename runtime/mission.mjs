@@ -5,8 +5,10 @@ import { copyFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/prom
 import { resolve } from "node:path";
 import { createServer } from "node:http";
 import { json } from "node:stream/consumers";
-import { VM, RealFSProvider, ReadonlyProvider } from "@earendil-works/gondolin";
-import { github, currentToken } from "./github.mjs";
+import { VM, RealFSProvider, ReadonlyProvider, createHttpHooks } from "@earendil-works/gondolin";
+import { githubAuth, githubEnv, parseMissions } from "./github-auth.mjs";
+
+const githubMissions = parseMissions(process.env.PI_GITHUB_MISSIONS);
 
 // One Herdr runtime; a separate guest for each direct child of /workspace.
 const dir = "/tmp/pi-mission";
@@ -33,14 +35,18 @@ const missions = new Map();
 const idleMs = 30 * 60 * 1000;
 
 async function startGuest(root) {
-  const project = root === "/workspace/chez-moi" ? process.env.PI_GITHUB_PROJECT : undefined;
-  const { httpHooks, env } = github(project, currentToken);
+  const env = Object.hasOwn(githubMissions, root.slice("/workspace/".length)) ? { ...githubEnv } : {};
+  const { httpHooks } = createHttpHooks({
+    allowedHosts: ["*"],
+    blockInternalRanges: true,
+    onRequest: githubAuth(root, githubMissions),
+  });
   const mounts = { [root]: new RealFSProvider(root) };
   const skills = "/home/pi/.agents/skills";
   if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
   const vm = await VM.create({
     sandbox: { vmm: "krun", imagePath: "/opt/guest" },
-    sessionLabel: root, httpHooks, env, allowWebSockets: false, vfs: { mounts },
+    sessionLabel: root, httpHooks, env, allowWebSockets: true, vfs: { mounts },
   });
   try {
     const probe = await vm.exec(["/bin/bash", "-ec", `
