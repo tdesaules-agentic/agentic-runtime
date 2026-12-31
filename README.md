@@ -29,13 +29,24 @@ If present, `/home/pi/.agents/skills` is shared read-only with the guest.
 
 The `pi` launcher explicitly loads the router even for agents launched with
 `--no-extensions`. It redirects `read`, `write`, `edit`, `ls`, `find`, `grep`,
-`bash` and user shell commands. Guest HTTP destinations are denied by
-default. Only `/workspace/chez-moi` uses `PI_GITHUB_PROJECT=owner/repo`
-for read-only REST access to
-that repository and public HTTPS Git fetches. Only REST receives the
-installation token from `/run/secrets/pi-github`, superseded by an atomic
-refresh to `/tmp/pi-mission/github-token` in tmpfs. The guest sees a
-placeholder. Leave this option unset for missions without GitHub access.
+`bash` and user shell commands. Public HTTP, HTTPS and WebSocket traffic is
+allowed. Gondolin blocks internal address ranges. Code in the guest can send
+project data to public destinations. No arbitrary TCP or SSH mapping is enabled.
+
+## Host-controlled GitHub access
+
+Set `PI_GITHUB_MISSIONS` to a JSON object such as
+`{"demo":{"project":"example/demo","access":"read"}}`. The host replaces
+`/tmp/pi-mission/github-demo.json` atomically in tmpfs with the same project
+and access fields plus a short-lived installation `token`. The real credential
+never goes into a guest. Replacing the token needs no restart. Unlisted
+missions have public access only; changing a Git remote never grants access.
+
+`read` authenticates smart HTTPS fetches and repository REST reads. `write`
+also authenticates Git push, issue and PR creation, comments, merge with
+a full head SHA and issue closure. Use repository branch protection for
+branch-level restrictions. GitHub GraphQL is not authenticated. The old
+single-project secret and `PI_GITHUB_PROJECT` are superseded by the map.
 
 Mount `/opt/preferences` read-only with `AGENTS.md`, `fast-tui.json`,
 `themes/nord.json` and `herdr.toml` to apply the dashboard preferences.
