@@ -33,6 +33,25 @@ The `pi` launcher explicitly loads the router even for agents launched with
 allowed. Gondolin blocks internal address ranges. Code in the guest can send
 project data to public destinations. No arbitrary TCP or SSH mapping is enabled.
 
+## Persistent issue worktrees
+
+From the primary mission checkout inside Gondolin, inspect the sanitized
+GitHub or GitLab.com origin and registered worktrees. After checking issue
+ownership, existing PRs and the target, fetch before opening a topic:
+
+```sh
+node /opt/agentic/project.mjs inspect
+git fetch origin
+node /opt/agentic/project.mjs open 42 feat/demo origin/main
+```
+
+The resulting `feat/42-demo` checkout at `.worktrees/42` is private to the
+mission, excluded locally and reused without resetting changes after a restart.
+Other branch conventions and pre-existing unregistered topics require manual
+reconciliation. Discovery grants no permissions. GitLab authentication is not
+supplied by the GitHub App. Remove verified worktrees with `git worktree remove`
+only after acceptance and the applicable cleanup authorization.
+
 ## Host-controlled GitHub access
 
 Set `PI_GITHUB_MISSIONS` to a JSON object such as

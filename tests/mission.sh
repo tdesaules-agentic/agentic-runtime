@@ -117,6 +117,19 @@ podman exec "$cid" sh -ec '
     git worktree add -q -b review /workspace/chez-moi/review'
 rpc 'git -C /workspace/chez-moi/review branch --show-current' |
     jq -e '.success and .data.exitCode==0 and (.data.output|contains("review"))'
+# Expand Git command substitutions in the guest, not on the host.
+# shellcheck disable=SC2016
+check_isolation chez-moi '
+    set -eo pipefail
+    git remote add origin https://github.com/example/demo.git
+    git update-ref refs/remotes/origin/main HEAD
+    node /opt/agentic/project.mjs open 42 feat/demo origin/main | grep -q "\"reused\":false"
+    node /opt/agentic/project.mjs open 42 feat/demo origin/main | grep -q "\"reused\":true"
+    if node /opt/agentic/project.mjs open 42 fix/other origin/main; then exit 1; fi
+    test "$(git -C .worktrees/42 branch --show-current)" = feat/42-demo
+    test -z "$(git status --porcelain -- .worktrees)"
+    ! touch /opt/agentic/guest-write'
+podman exec "$cid" test -e /workspace/chez-moi/.worktrees/42/.git
 podman exec "$cid" rm /tmp/pi-mission/exec.sock
 rpc 'touch /tmp/unsafe-fallback' | jq -e '.success == false'
 podman exec "$cid" test ! -e /tmp/unsafe-fallback
