@@ -33,6 +33,17 @@ The `pi` launcher explicitly loads the router even for agents launched with
 allowed. Gondolin blocks internal address ranges. Code in the guest can send
 project data to public destinations. No arbitrary TCP or SSH mapping is enabled.
 
+## Guest boundaries
+
+The host can set `PI_GUEST_LIMIT` (4 active guests), `PI_GUEST_CPUS` (2),
+`PI_GUEST_MEMORY_MIB` (1024) and `PI_GUEST_IDLE_SECONDS` (1800). Invalid
+values stop startup. At capacity, new missions fail rather than running
+locally. Each VM uses its own copy-on-write disk and scratch tmpfs; size the
+outer cgroup and persistent workspace storage separately. For diagnostics
+set `PI_GUEST_AUDIT=1` to log a per-boot UUID, mission, caller PID and tool
+for each guest operation, without recording command arguments or results.
+These fields correlate cooperating processes, not untrusted identities.
+
 ## Persistent issue worktrees
 
 From the primary mission checkout inside Gondolin, inspect the sanitized
