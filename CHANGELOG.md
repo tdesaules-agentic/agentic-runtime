@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0
+
+- Merge pull request #18 from tdesaules-agentic/feat/15-guest-boundaries (ca592a6)
+- Merge pull request #17 from tdesaules-agentic/feat/14-project-worktrees (27d118f)
+- Merge pull request #16 from tdesaules-agentic/feat/13-mission-web-auth (52b40ae)
+- feat(runtime): bound guest capacity and qualify nested isolation (b7ce6c0)
+- feat(runtime): manage issue worktrees inside the persistent mission (2d3e105)
+- feat(runtime): ship mission-scoped GitHub and public web hooks (d7c3c8b)
+
 ## 0.1.1
 
 - Merge pull request #12 from tdesaules-agentic/fix/pi-startup (d48edaa)
