@@ -1,0 +1,30 @@
+# Disposable AMD64 qualification variant. The released runtime derives from
+# Fedora Minimal 45. Build exclusively from the verified lab staging directory.
+FROM ghcr.io/tdesaules-agentic/agentic-runtime@sha256:1cc8974762c75fe13d52b0cfa010bc71ca590733be1f7119dbb13aec1dc2e713 AS final
+USER 0
+# Preserve root ownership instead of the release builder's UID.
+# hadolint ignore=DL3010
+COPY core.tar.gz pi.tar.gz herd.tar.gz /tmp/
+RUN mkdir -p /opt/herdr-core /usr/local/share/pi-herdsman \
+    && tar --no-same-owner -xzf /tmp/core.tar.gz -C /opt/herdr-core \
+    && tar --no-same-owner -xzf /tmp/pi.tar.gz -C /opt/pi --strip-components=1 \
+    && rm -rf /opt/pi/node_modules/pi-herdsman \
+    && mkdir /opt/pi/node_modules/pi-herdsman \
+    && tar -xzf /tmp/herd.tar.gz --strip-components=1 -C /opt/pi/node_modules/pi-herdsman \
+    && rm /tmp/*.tar.gz \
+    && ln -s /opt/herdr-core/herdr-core /usr/local/bin/hc \
+    && ln -s /opt/herdr-core/herdr-core /usr/local/bin/herdr-core \
+    && printf '%s\n' '{"schemaVersion":1,"piVersion":"1.12.0","coreVersion":"0.1.23"}' >/usr/local/share/pi-herdsman/image-contract.json \
+    && touch /usr/local/share/pi-herdsman/runtime-dir-v1 \
+    && chmod 0444 /usr/local/share/pi-herdsman/* \
+    && test "$(hc --version)" = "hc 0.1.23" \
+    && test "$(/opt/pi/pi --version)" = 1.12.0 \
+    && test -x /opt/pi/node_modules/pi-herdsman/dist/herdr-core-observer-linux-x64 \
+    && grep -Fq 'spawn("herdr", ["server"]' /opt/pi/runtime/mission.mjs \
+    && sed -i 's/const children = \[spawn("herdr", .*;/const children = [];/' /opt/pi/runtime/mission.mjs \
+    && grep -Fxq '  const children = [];' /opt/pi/runtime/mission.mjs
+COPY lab.mjs probe.mjs inspect.mjs /opt/pi/
+COPY pi /usr/local/bin/pi
+RUN chmod 0755 /usr/local/bin/pi
+USER 1000:1000
+CMD ["node", "/opt/pi/lab.mjs"]

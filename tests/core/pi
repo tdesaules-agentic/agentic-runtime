@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+if [ ! -s /opt/pi/runtime/tools.mjs ]; then
+    echo "Gondolin router unavailable" >&2
+    exit 1
+fi
+exec /opt/pi/pi --offline --no-mcp --no-extensions --no-builtin-tools \
+    -e /opt/pi/runtime/tools.mjs -e /opt/pi/node_modules/pi-herdsman/dist/index.js \
+    -e /opt/pi/probe.mjs -e /opt/pi/inspect.mjs --model probe/lead "$@"
