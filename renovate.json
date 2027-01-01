@@ -7,6 +7,15 @@
   "commitBody": "Keep the runtime on supported upstream revisions and receive dependency fixes.",
   "packageRules": [
     {
+      "matchManagers": ["mise"],
+      "semanticCommitScope": "runtime"
+    },
+    {
+      "matchPackageNames": ["pi", "earendil-works/pi", "@earendil-works/pi-coding-agent"],
+      "groupName": "Pi CLI and SDK",
+      "semanticCommitScope": "runtime"
+    },
+    {
       "matchManagers": ["github-actions"],
       "semanticCommitScope": "actions"
     }
@@ -15,17 +24,9 @@
     {
       "customType": "regex",
       "managerFilePatterns": ["/^Containerfile$/"],
-      "matchStrings": ["ARG NODE_VERSION=(?<currentValue>[0-9.]+)"],
-      "depNameTemplate": "nodejs/node",
-      "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^v(?<version>.+)$"
-    },
-    {
-      "customType": "regex",
-      "managerFilePatterns": ["/^Containerfile$/"],
-      "matchStrings": ["ARG HERDR_VERSION=(?<currentValue>[0-9.]+)"],
-      "depNameTemplate": "herdrdev/herdr",
-      "datasourceTemplate": "github-releases",
+      "matchStrings": ["ARG MISE_VERSION=(?<currentValue>[0-9.]+)\\s+ARG MISE_SHA256=(?<currentDigest>[a-f0-9]{64})"],
+      "depNameTemplate": "jdx/mise",
+      "datasourceTemplate": "github-release-attachments",
       "extractVersionTemplate": "^v(?<version>.+)$"
     }
   ]

@@ -114,7 +114,14 @@ export default function route(pi) {
       },
     });
   }
-  pi.registerTool(createBashToolDefinition(cwd, { operations: shell, exposeSessionEnvironment: false }));
+  const bash = createBashToolDefinition(cwd, { operations: shell, exposeSessionEnvironment: false });
+  pi.registerTool({
+    ...bash,
+    promptGuidelines: [
+      ...bash.promptGuidelines ?? [],
+      "Bash runs in an isolated Gondolin guest. Use mise for missing CLI tools: mise exec tool@version -- command. Prefer pinned prebuilt binaries. Never auto-trust a project, disable verification or install tools on the coordinator. Report unsupported packages.",
+    ],
+  });
   pi.on("user_bash", () => ({ operations: shell }));
   pi.registerTool({
     ...createGrepToolDefinition(cwd),
