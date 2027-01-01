@@ -44,6 +44,26 @@ set `PI_GUEST_AUDIT=1` to log a per-boot UUID, mission, caller PID and tool
 for each guest operation, without recording command arguments or results.
 These fields correlate cooperating processes, not untrusted identities.
 
+## Mission-local mise cache
+
+Use `-v agentic-mise:/mission-cache:Z -e PI_GUEST_MISE_CACHE=1` with a
+dedicated disk volume. A missing or memory-backed mount blocks startup.
+The controller selects two private directories by canonical mission root,
+host-side GitHub binding and verified rootfs checksum. Linked worktrees
+share the mission. Changing the binding or guest image starts a cold cache.
+Use a new mission root when repurposing an unbound workspace.
+
+Only the mise installs and cache directories persist. The image supplies
+system tools from `/opt/mise`. Trust decisions, configuration, downloads in
+progress and user state remain ephemeral. Cached executables are writable
+by their mission and must never be executed by the coordinator. Never put
+secrets in this volume. It has no automatic eviction or per-mission quota;
+monitor disk use separately from temporary VM disks. Retire obsolete data
+only while the service is stopped. The normal KVM test covers expiry and
+container recreation. With a mise guest, run `tests/mise-cache.sh` via Bash
+with `PI_IMAGE`, `GUEST_DIR` and `MISE_PROBE=1` to also download jq once
+and execute it again after restarting without network access.
+
 ## Persistent issue worktrees
 
 From the primary mission checkout inside Gondolin, inspect the sanitized

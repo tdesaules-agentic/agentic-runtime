@@ -8,8 +8,10 @@ import { createServer } from "node:http";
 import { json } from "node:stream/consumers";
 import { VM, RealFSProvider, ReadonlyProvider, createHttpHooks } from "@earendil-works/gondolin";
 import { githubAuth, githubEnv, parseMissions } from "./github-auth.mjs";
+import { cacheNamespace, mountCache } from "./mise-cache.mjs";
 
 const githubMissions = parseMissions(process.env.PI_GITHUB_MISSIONS);
+const cacheImage = limit("PI_GUEST_MISE_CACHE", 0, 0, 1) ? await cacheNamespace() : null;
 
 // One Herdr runtime; a separate guest for each direct child of /workspace.
 const dir = "/tmp/pi-mission";
@@ -51,6 +53,10 @@ async function startGuest(root) {
     onRequest: githubAuth(root, githubMissions),
   });
   const mounts = { [root]: new RealFSProvider(root) };
+  if (cacheImage) {
+    const name = root.slice("/workspace/".length);
+    await mountCache(cacheImage, root, Object.hasOwn(githubMissions, name) ? githubMissions[name] : null, env, mounts);
+  }
   mounts["/opt/agentic"] = new ReadonlyProvider(new RealFSProvider("/opt/pi/runtime/guest"));
   const skills = "/home/pi/.agents/skills";
   if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
