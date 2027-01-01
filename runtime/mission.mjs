@@ -2,11 +2,11 @@ import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, realpath, rm, statfs, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { createServer } from "node:http";
 import { json } from "node:stream/consumers";
-import { VM, RealFSProvider, ReadonlyProvider, createHttpHooks } from "@earendil-works/gondolin";
+import { VM, DEFAULT_GUEST_TMPFS, RealFSProvider, ReadonlyProvider, createHttpHooks } from "@earendil-works/gondolin";
 import { githubAuth, githubEnv, parseMissions } from "./github-auth.mjs";
 
 const githubMissions = parseMissions(process.env.PI_GITHUB_MISSIONS);
@@ -42,6 +42,20 @@ const idleMs = limit("PI_GUEST_IDLE_SECONDS", 1800, 1, 86400) * 1000;
 const maxGuests = limit("PI_GUEST_LIMIT", 4, 1, 32);
 const cpus = limit("PI_GUEST_CPUS", 2, 1, 32);
 const memory = `${limit("PI_GUEST_MEMORY_MIB", 1024, 512, 32768)}M`;
+const diskTmp = limit("PI_GUEST_DISK_TMP", 0, 0, 1);
+const diskOptions = { rootfs: { mode: "cow" } };
+if (diskTmp) {
+  // The coordinator's /tmp is itself a tmpfs under a read-only Quadlet.
+  const scratch = "/scratch";
+  if (await realpath(scratch) !== scratch || (await statfs(scratch)).type === 0x01021994) {
+    throw Error("PI_GUEST_DISK_TMP requires a disk-backed /scratch volume");
+  }
+  process.env.TMPDIR = scratch;
+  diskOptions.rootfs.size = "7G";
+  diskOptions.tmpfs = { ...DEFAULT_GUEST_TMPFS };
+  delete diskOptions.tmpfs["/tmp"];
+  delete diskOptions.tmpfs["/root"];
+}
 
 async function startGuest(root) {
   const env = Object.hasOwn(githubMissions, root.slice("/workspace/".length)) ? { ...githubEnv } : {};
@@ -56,10 +70,24 @@ async function startGuest(root) {
   if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
   const vm = await VM.create({
     sandbox: { vmm: "krun", imagePath: "/opt/guest" },
-    cpus, memory, rootfs: { mode: "cow" },
+    cpus, memory, ...diskOptions,
     sessionLabel: root, httpHooks, env, allowWebSockets: true, vfs: { mounts },
   });
   try {
+    if (diskTmp) {
+      // Only the guest kernel sees this loop device. Unlink the sparse file
+      // after mounting so the backing store dies with the private COW disk.
+      const setup = await vm.exec(["/bin/bash", "-ec", `
+        chmod 0700 /root
+        image=$(mktemp /.scratch.XXXXXXXX)
+        truncate -s 4G "$image"
+        mkfs.ext4 -q -m 0 -F "$image"
+        mount -t ext4 -o loop,nodev,nosuid "$image" /tmp
+        rm "$image"
+        chmod 1777 /tmp
+      `]);
+      if (!setup.ok) throw Error("Guest scratch setup failed: " + setup.stderr);
+    }
     const probe = await vm.exec(["/bin/bash", "-ec", `
       git config --global --add safe.directory "$PWD"
       git config --global --add safe.directory "$PWD/*"

@@ -44,6 +44,16 @@ set `PI_GUEST_AUDIT=1` to log a per-boot UUID, mission, caller PID and tool
 for each guest operation, without recording command arguments or results.
 These fields correlate cooperating processes, not untrusted identities.
 
+For a 1 GiB guest with disk-backed temporary storage, add
+`-v /scratch -e PI_GUEST_DISK_TMP=1` to a disposable `podman run --rm`.
+Use an anonymous volume on disk, never a shared host directory. The runtime
+places each sparse 7 GiB COW disk there. Inside the VM, `/root` uses that
+disk and `/tmp` is a private 4 GiB ext4 loop filesystem (slightly less usable
+after formatting). No host loop device is required. The guest needs loop
+support, `mkfs.ext4` and `mount`. Provisioning errors block admission.
+VM expiry drops the disk; container removal drops the anonymous volume.
+Budget up to 7 GiB plus metadata per active VM, separately from workspaces.
+
 ## Persistent issue worktrees
 
 From the primary mission checkout inside Gondolin, inspect the sanitized
