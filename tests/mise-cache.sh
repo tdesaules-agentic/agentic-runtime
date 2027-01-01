@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Guest variables expand only after the request reaches the VM.
 # shellcheck disable=SC2016
-# Rootless KVM acceptance. Only the optional jq download needs public HTTPS.
+# Rootless KVM acceptance. Only the optional fd download needs public HTTPS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 image=${PI_IMAGE:?supply a runtime image}
@@ -20,6 +20,7 @@ start() {
         --security-opt=no-new-privileges --memory=4g --pids-limit=512 \
         -v "$guest:/opt/guest:ro,Z" -v "$volume:/mission-cache:Z" -v /workspace -v /home/pi \
         -e PI_GUEST_MISE_CACHE=1 -e PI_GUEST_CPUS=1 -e PI_GUEST_MEMORY_MIB=1024 \
+        -e PI_CACHE_MIB=16 -e PI_CACHE_TOTAL_MIB=32 \
         -e PI_GUEST_IDLE_SECONDS=2 -e "PI_GITHUB_MISSIONS=${2:-}" "$image")
     podman exec "$cid" timeout 20 sh -ec '
         until test -S /tmp/pi-mission/exec.sock; do sleep .2; done
@@ -42,7 +43,7 @@ JS
 }
 if [[ ${MISE_PROBE:-0} == 1 ]]; then
     start bridge '{}'
-    run a 'mise install jq@1.8.2'
+    run a 'mise install fd@10.5.2'
 else
     start none '{}'
 fi
@@ -55,6 +56,11 @@ boot=$(run a '
     touch "$MISE_STATE_DIR/ephemeral"
     cat /proc/sys/kernel/random/boot_id')
 run a/sub 'test "$(cat "$MISE_DATA_DIR/installs/marker")" = installed'
+run a '
+    if dd if=/dev/zero of="$MISE_CACHE_DIR/full" bs=1M count=17 2>/dev/null; then exit 1; fi
+    test "$(stat -c %s "$MISE_CACHE_DIR/full")" -le 16777216
+    rm "$MISE_CACHE_DIR/full"
+    echo recovered > "$MISE_CACHE_DIR/after-full"'
 run b 'test ! -e "$MISE_DATA_DIR/installs/marker"; test ! -e "$MISE_CACHE_DIR/marker"'
 sleep 3
 check='test "$(cat "$MISE_DATA_DIR/installs/marker")" = installed
@@ -67,8 +73,8 @@ cid=
 start none '{}'
 run a "$check"
 if [[ ${MISE_PROBE:-0} == 1 ]]; then
-    run a 'test "$(MISE_OFFLINE=1 mise exec jq@1.8.2 -- jq --version)" = jq-1.8.2'
-    run b 'test ! -e "$MISE_DATA_DIR/installs/jq"'
+    run a 'test "$(MISE_OFFLINE=1 mise exec fd@10.5.2 -- fd --version)" = "fd 10.5.2"'
+    run b 'test ! -e "$MISE_DATA_DIR/installs/fd"'
 fi
 podman rm -fv "$cid" >/dev/null
 cid=

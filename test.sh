@@ -2,6 +2,8 @@
 set -euo pipefail
 image=${PI_IMAGE:-localhost/agentic-runtime:phase4}
 podman run --rm -i --pull=never --network=none --cap-drop=ALL \
+    --security-opt=no-new-privileges -w /opt/pi/runtime "$image" node --input-type=module < "$(dirname "$0")/tests/cache-budget.mjs"
+podman run --rm -i --pull=never --network=none --cap-drop=ALL \
     --security-opt=no-new-privileges -w /opt/pi/runtime "$image" node --input-type=module < "$(dirname "$0")/tests/project.mjs"
 podman run --rm -i --pull=never --network=none --cap-drop=ALL \
     --security-opt=no-new-privileges -w /opt/pi/runtime "$image" node --input-type=module < "$(dirname "$0")/tests/github-auth.mjs"

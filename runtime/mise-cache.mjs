@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { lstat, mkdir, readFile, realpath, statfs } from "node:fs/promises";
-import { RealFSProvider } from "@earendil-works/gondolin";
+import { CacheProvider } from "./cache-budget.mjs";
 
 const volume = "/mission-cache";
 const guest = "/var/lib/mission-mise";
@@ -15,9 +15,12 @@ export async function cacheNamespace() {
   return checksums.rootfs;
 }
 
-export async function mountCache(image, root, binding, env, mounts) {
+export function cacheKey(image, root, binding) {
   // Use one flat, controller-owned namespace. No path or key from guest Git.
-  const key = createHash("sha256").update(JSON.stringify([image, root, binding ?? null])).digest("hex");
+  return createHash("sha256").update(JSON.stringify([image, root, binding ?? null])).digest("hex");
+}
+
+export async function mountCache(key, budget, env, mounts) {
   for (const kind of ["installs", "cache"]) {
     const path = `${volume}/${key}-${kind}`;
     try {
@@ -28,7 +31,7 @@ export async function mountCache(image, root, binding, env, mounts) {
     const stat = await lstat(path);
     if (!stat.isDirectory() || stat.uid !== process.getuid() || (stat.mode & 0o077) !== 0 ||
         await realpath(path) !== path) throw Error("Unsafe mission cache directory");
-    mounts[`${guest}/${kind}`] = new RealFSProvider(path);
+    mounts[`${guest}/${kind}`] = new CacheProvider(path, budget);
   }
   Object.assign(env, {
     MISE_SYSTEM_DATA_DIR: "/opt/mise",
