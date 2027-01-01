@@ -181,3 +181,6 @@ cid=$(podman run -d --rm --pull=never --network=none --device=/dev/kvm --cap-dro
     -v "$guest:/opt/guest:ro,Z" "$image")
 podman exec "$cid" timeout 30 sh -c 'until test -S /tmp/pi-mission/exec.sock; do sleep .2; done'
 podman exec -i -w /opt/pi "$cid" node --input-type=module < tests/recovery.mjs
+podman rm -f "$cid" >/dev/null
+cid=
+PI_IMAGE="$image" GUEST_DIR="$guest" bash tests/mise-cache.sh
