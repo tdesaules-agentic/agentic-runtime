@@ -57,12 +57,22 @@ Only the mise installs and cache directories persist. The image supplies
 system tools from `/opt/mise`. Trust decisions, configuration, downloads in
 progress and user state remain ephemeral. Cached executables are writable
 by their mission and must never be executed by the coordinator. Never put
-secrets in this volume. It has no automatic eviction or per-mission quota;
-monitor disk use separately from temporary VM disks. Retire obsolete data
-only while the service is stopped. The normal KVM test covers expiry and
+secrets in this volume. Only one controller may use the volume at a time.
+The normal KVM test covers expiry and
 container recreation. With a mise guest, run `tests/mise-cache.sh` via Bash
-with `PI_IMAGE`, `GUEST_DIR` and `MISE_PROBE=1` to also download jq once
+with `PI_IMAGE`, `GUEST_DIR` and `MISE_PROBE=1` to also download fd once
 and execute it again after restarting without network access.
+
+The installs and metadata mounts share a logical quota (`PI_CACHE_MIB`,
+4096 MiB by default, 8192 maximum). Files are charged by logical size in
+4 KiB blocks, with a minimum block per entry. Over-budget writes fail.
+Monitor actual storage separately: filesystem overhead, workspaces and the
+VM disk are outside this accounting. Each active VM reserves its quota
+within `PI_CACHE_TOTAL_MIB` (24576). At startup, daily and before admission,
+the controller removes inactive caches older than `PI_CACHE_DAYS` (30),
+oversized inactive caches and older idle entries that no longer fit.
+Active caches are never eviction candidates. A smaller global budget can
+limit concurrent VM admission.
 
 ## Persistent issue worktrees
 

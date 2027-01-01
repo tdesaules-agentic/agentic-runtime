@@ -8,10 +8,19 @@ import { createServer } from "node:http";
 import { json } from "node:stream/consumers";
 import { VM, RealFSProvider, ReadonlyProvider, createHttpHooks } from "@earendil-works/gondolin";
 import { githubAuth, githubEnv, parseMissions } from "./github-auth.mjs";
-import { cacheNamespace, mountCache } from "./mise-cache.mjs";
+import { cacheKey, cacheNamespace, mountCache } from "./mise-cache.mjs";
+import { CachePool } from "./cache-budget.mjs";
 
 const githubMissions = parseMissions(process.env.PI_GITHUB_MISSIONS);
 const cacheImage = limit("PI_GUEST_MISE_CACHE", 0, 0, 1) ? await cacheNamespace() : null;
+const pool = cacheImage && new CachePool("/mission-cache",
+  limit("PI_CACHE_MIB", 4096, 1, 8192) * 1048576,
+  limit("PI_CACHE_TOTAL_MIB", 24576, 1, 1048576) * 1048576,
+  limit("PI_CACHE_DAYS", 30, 1, 365) * 86400000);
+if (pool) {
+  await pool.prune();
+  setInterval(() => pool.prune().catch(error => console.error("Cache expiry:", error.message)), 86400000).unref();
+}
 
 // One Herdr runtime; a separate guest for each direct child of /workspace.
 const dir = "/tmp/pi-mission";
@@ -46,6 +55,26 @@ const cpus = limit("PI_GUEST_CPUS", 2, 1, 32);
 const memory = `${limit("PI_GUEST_MEMORY_MIB", 1024, 512, 32768)}M`;
 
 async function startGuest(root) {
+  if (!pool) return boot(root);
+  const name = root.slice("/workspace/".length);
+  const key = cacheKey(cacheImage, root, Object.hasOwn(githubMissions, name) ? githubMissions[name] : null);
+  const budget = await pool.acquire(key);
+  try {
+    const vm = await boot(root, key, budget);
+    return {
+      exec: vm.exec.bind(vm),
+      async close() {
+        await vm.close();
+        await pool.release(key);
+      },
+    };
+  } catch (error) {
+    await pool.release(key);
+    throw error;
+  }
+}
+
+async function boot(root, key, budget) {
   const env = Object.hasOwn(githubMissions, root.slice("/workspace/".length)) ? { ...githubEnv } : {};
   const { httpHooks } = createHttpHooks({
     allowedHosts: ["*"],
@@ -53,10 +82,7 @@ async function startGuest(root) {
     onRequest: githubAuth(root, githubMissions),
   });
   const mounts = { [root]: new RealFSProvider(root) };
-  if (cacheImage) {
-    const name = root.slice("/workspace/".length);
-    await mountCache(cacheImage, root, Object.hasOwn(githubMissions, name) ? githubMissions[name] : null, env, mounts);
-  }
+  if (key) await mountCache(key, budget, env, mounts);
   mounts["/opt/agentic"] = new ReadonlyProvider(new RealFSProvider("/opt/pi/runtime/guest"));
   const skills = "/home/pi/.agents/skills";
   if (existsSync(skills)) mounts[skills] = new ReadonlyProvider(new RealFSProvider(skills));
