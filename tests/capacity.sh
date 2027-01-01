@@ -49,6 +49,6 @@ for (const root of active) {
   assert.equal(result.output, root);
 }
 assert.equal((await readdir("/scratch")).filter(n => n.startsWith("gondolind-")).length, 6);
-console.log(boots, (await command(roots[0], "node -v; npm -v; df -h /tmp /root")).output);
+console.log(boots, (await command(roots[0], "node -v; df -h /tmp /root")).output);
 JS
 podman exec "$cid" cat /sys/fs/cgroup/memory.peak /sys/fs/cgroup/pids.peak
