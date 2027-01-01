@@ -178,6 +178,7 @@ podman exec "$cid" test ! -e /tmp/guest-only
 podman rm -f "$cid" >/dev/null
 cid=$(podman run -d --rm --pull=never --network=none --device=/dev/kvm --cap-drop=ALL \
     --security-opt=no-new-privileges -e PI_GUEST_IDLE_SECONDS=2 \
+    -v /scratch -e PI_GUEST_DISK_TMP=1 -e PI_GUEST_MEMORY_MIB=1024 -e PI_GUEST_CPUS=1 \
     -v "$guest:/opt/guest:ro,Z" "$image")
 podman exec "$cid" timeout 30 sh -c 'until test -S /tmp/pi-mission/exec.sock; do sleep .2; done'
 podman exec -i -w /opt/pi "$cid" node --input-type=module < tests/recovery.mjs
