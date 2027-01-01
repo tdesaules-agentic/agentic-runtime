@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- Merge pull request #24 from tdesaules-agentic/feat/22-gondolin-015 (128afa4)
+- Merge pull request #23 from tdesaules-agentic/fix/19-node-ws (7be11f3)
+- feat(runtime): qualify Gondolin 0.15.0 for mission execution (7cbf4f2)
+- fix(runtime): update the Node runtime and WebSocket dependency (1900d6e)
+
 ## 0.2.0
 
 - Merge pull request #18 from tdesaules-agentic/feat/15-guest-boundaries (ca592a6)
