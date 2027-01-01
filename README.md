@@ -114,6 +114,8 @@ native engine and CLI, Herdsman and the TUI extension share the locked
 `npm ci --ignore-scripts` installation. Do not install a second, independent
 Gondolin CLI. Use `mise ls --installed` outside a
 checkout to inspect the image. Install project tools inside the guest only.
+Both local and SSH sessions set `MISE_PARANOID=1` so new project files
+require explicit trust. Never approve a repository configuration by default.
 
 ## Distribution
 

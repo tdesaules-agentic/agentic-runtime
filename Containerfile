@@ -46,7 +46,7 @@ RUN echo 'pi:x:1000:1000:Pi:/home/pi:/bin/sh' >> /etc/passwd \
     && chown -R 1000:1000 /home/pi /workspace
 COPY --chown=1000:1000 settings.json /home/pi/.pi/agent/settings.json
 ENV HOME=/home/pi SHELL=/bin/sh GONDOLIN_VMM=krun GONDOLIN_GUEST_DIR=/opt/guest
-ENV MISE_SYSTEM_DATA_DIR=/opt/mise MISE_ALL_COMPILE=false
+ENV MISE_SYSTEM_DATA_DIR=/opt/mise MISE_ALL_COMPILE=false MISE_PARANOID=1
 USER 1000:1000
 WORKDIR /workspace
 RUN pi --version && herdr --version && gondolin --help >/dev/null && qemu-img --version

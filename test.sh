@@ -20,6 +20,13 @@ podman run --rm --pull=never --network=none --cap-drop=ALL \
             esac
         done
         test "$(command -v pi)" = /usr/local/bin/pi
+        test "$MISE_PARANOID" = 1
+        (
+            cd "$(mktemp -d)"
+            printf "[env]\nUNREVIEWED = \"yes\"\n" > mise.toml
+            if MISE_OFFLINE=1 mise exec -- true 2>error; then exit 1; fi
+            grep -q "not trusted" error
+        )
         test "$(pi --version)" = "$(node -p "require(\"/opt/pi/node_modules/@earendil-works/pi-coding-agent/package.json\").version")"
         fd --version
         rg --version

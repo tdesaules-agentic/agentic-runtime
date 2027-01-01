@@ -12,4 +12,4 @@ DisableForwarding yes
 PermitTunnel no
 PermitUserRC no
 PermitUserEnvironment no
-SetEnv PATH=/usr/local/bin:/opt/pi/node_modules/.bin:/usr/bin
+SetEnv PATH=/usr/local/bin:/opt/pi/node_modules/.bin:/usr/bin MISE_SYSTEM_DATA_DIR=/opt/mise MISE_ALL_COMPILE=false MISE_PARANOID=1
