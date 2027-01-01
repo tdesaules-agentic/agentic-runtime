@@ -27,6 +27,46 @@ cleanup() {
 trap cleanup EXIT
 remote() { ssh -F "$lab/ssh.conf" core-lab "$@"; }
 podman exec "$cid" sh -ec 'test ! -S ~/.config/herdr/herdr.sock && test -s /tmp/pi-mission/sshd.pid'
+if [[ -n ${CORE_PROFILES:-} ]]; then
+    # Pass only known definitions, never a Pi home or an authentication file.
+    for file in coordinators/{_shared,chief,managers/manager,leads/managed-lead}.md \
+                agents/{architect,developer,reviewer}.md; do
+        test -f "$CORE_PROFILES/$file" && test ! -L "$CORE_PROFILES/$file" || exit 1
+        podman exec -i "$cid" node --input-type=module -e '
+import { readFileSync, writeFileSync } from "node:fs";
+import { basename } from "node:path";
+const file = process.argv[1];
+const name = basename(file, ".md");
+const model = name === "managed-lead" ? "assigned" : name;
+const body = readFileSync(0, "utf8")
+  .replace(/^model: .+$/m, `model: probe/${model}`)
+  .replace(/^extensions: \[\/opt\/pi\/runtime\/tools.mjs\]$/m,
+           "extensions: [/opt/pi/runtime/tools.mjs, /opt/pi/probe.mjs]");
+if (!["chief", "_shared"].includes(name) &&
+    (!body.includes(`model: probe/${model}`) || !body.includes("/opt/pi/probe.mjs"))) {
+  throw Error(`Missing synthetic launch settings for ${name}`);
+}
+writeFileSync(process.env.HOME + "/.pi/agent/" + file, body);
+' "$file" < "$CORE_PROFILES/$file"
+    done
+    if [[ ${CORE_FAILOVER:-0} == 1 ]]; then
+        podman exec -i "$cid" node --input-type=module -e '
+import { readFileSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+const settings = JSON.parse(readFileSync(0, "utf8"));
+assert.deepEqual(settings, {
+  allowAgentModelOverrides: true, allowedAgentModels: ["openai/gpt-6.2-sol"],
+});
+const path = process.env.HOME + "/.pi/agent/pi-herdsman/config.json";
+const config = JSON.parse(readFileSync(path, "utf8"));
+writeFileSync(path, JSON.stringify({...config, ...settings, allowedAgentModels: ["probe/sol"]}));
+writeFileSync("/tmp/probe-failover", "on");
+' < "$CORE_PROFILES/delegation.json"
+    fi
+elif [[ ${CORE_FAILOVER:-0} == 1 ]]; then
+    echo "CORE_FAILOVER requires CORE_PROFILES" >&2
+    exit 1
+fi
 if [[ ${CLIENTS:-0} == 1 ]]; then
     bash tests/core/clients.sh "$lab"
 fi
@@ -88,10 +128,17 @@ else
     exit 1
 fi
 remote hc send lead dispatch --wait --timeout 40 >/dev/null
+writer=developer
+if [[ ${CORE_FAILOVER:-0} == 1 ]]; then writer=sol; fi
 podman exec "$cid" timeout 60 sh -ec '
-  for model in assigned architect developer reviewer; do
+  for model in assigned architect "$1" reviewer; do
     until grep -r "\"model\":\"$model\"" ~/.pi/agent/sessions | grep -q GUEST_READ_OK; do sleep .3; done
-  done'
+  done
+  if [ "$1" = sol ]; then
+    grep -r "\"model\":\"developer\"" ~/.pi/agent/sessions | grep -q RETRY_EXHAUSTED_NO_WRITES
+    if grep -r "\"model\":\"developer\"" ~/.pi/agent/sessions | grep -q "\"type\":\"toolCall\""; then exit 1; fi
+  fi' smoke "$writer"
+echo "Verified Architect → $writer → Reviewer in the assigned worktree"
 podman exec "$cid" sh -ec '
   set -- /workspace/alpha/.worktrees/*
   test "$#" -eq 1

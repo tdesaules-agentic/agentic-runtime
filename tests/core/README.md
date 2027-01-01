@@ -18,6 +18,23 @@ bash tests/core/build.sh
 GUEST_DIR=/path/to/verified/guest CLIENTS=1 bash tests/core/smoke.sh
 ```
 
+Set `CORE_PROFILES` to the absolute `core` directory of the `pi-team`
+candidate to load its role instructions and permission lists. The lab
+substitutes synthetic models and injects its offline provider. For example:
+
+```sh
+export CORE_PROFILES="$(realpath ../pi-team/core)"
+bash tests/core/smoke.sh
+CORE_FAILOVER=1 bash tests/core/smoke.sh
+```
+
+In the second pass the first Developer returns a simulated terminal report
+after exhausted retries without calling tools. The Lead then requests a fresh
+Developer with `model: probe/sol` and `thinking: high`. Only this model is
+allowed as an override. The new session writes the file before the Reviewer
+reads it. This checks handoff after a known failure. It does not detect
+stalled models or measure live provider timeouts.
+
 The default guest is `../gondolin-image/.build/guest`. Omit `CLIENTS=1` for
 the headless Core and KVM tests. Release archives are checksum checked under
 `.build/core-lab/`. Delete that cache and `localhost/agentic-core:lab` when

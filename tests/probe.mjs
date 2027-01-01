@@ -1,5 +1,6 @@
 // Deterministic provider: exercise Pi's real tool registry without credentials.
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
+import { existsSync } from "node:fs";
 
 const file = "/tmp/guest-only/a file.txt";
 const calls = [
@@ -19,8 +20,8 @@ export default function probe(pi) {
   pi.registerProvider("probe", {
     baseUrl: "http://localhost.invalid", apiKey: "fixture", api: "probe-api",
     models: ["local", "lead", "worker", "child", "chief", "manager", "assigned",
-      "architect", "developer", "reviewer"].map(id => ({
-      id, name: id, reasoning: false, input: ["text"], cost,
+      "architect", "developer", "reviewer", "sol"].map(id => ({
+      id, name: id, reasoning: id === "sol", input: ["text"], cost,
       contextWindow: 100000, maxTokens: 1000,
     })),
     streamSimple(model, context) {
@@ -48,16 +49,26 @@ export default function probe(pi) {
       tasks.architect = [["read", { path: file }]];
       tasks.developer = [["write", { path: "proof.txt", content: "updated" }],
         ["read", { path: "proof.txt" }]];
+      const failover = existsSync("/tmp/probe-failover");
+      tasks.sol = tasks.developer;
+      if (failover) tasks.developer = [];
       tasks.reviewer = [["read", { path: "proof.txt" }]];
       if (model.id === "assigned") {
         const reports = context.messages.filter(m => !["toolResult", "assistant"].includes(m.role));
-        const specialists = ["architect", "developer", "reviewer"];
+        const specialists = failover ? ["architect", "developer", "sol", "reviewer"]
+          : ["architect", "developer", "reviewer"];
         const count = context.messages.filter(m => m.role === "toolResult" && m.toolName === "delegate_agent").length;
-        const ready = !count || JSON.stringify(reports).includes(`${specialists[count - 1]}_GUEST_READ_OK`);
+        const previous = specialists[count - 1];
+        const expected = failover && previous === "developer" ? "RETRY_EXHAUSTED_NO_WRITES"
+          : `${previous}_GUEST_READ_OK`;
+        const ready = !count || JSON.stringify(reports).includes(expected);
+        const next = specialists[count];
         tasks.assigned = [];
         if (!turn) tasks.assigned[turn] = ["read", { path: file }];
         else if (ready && count < specialists.length) tasks.assigned[turn] = ["delegate_agent", {
-          definition: specialists[count], task: "Exercise the synthetic worktree",
+          ...(next === "sol" ? { definition: "developer", model: "probe/sol", thinking: "high" }
+            : { definition: next }),
+          task: "Exercise the synthetic worktree",
         }];
       }
       if (model.id === "lead" && pi.getActiveTools().includes("start_coordinator")) {
@@ -75,7 +86,8 @@ export default function probe(pi) {
         && m.content.some(c => c.text?.trim() === "updated"));
       const content = call
         ? { type: "toolCall", id: `probe${turn}`, name: call[0], arguments: call[1] }
-        : { type: "text", text: received ? `${model.id}_GUEST_READ_OK` : "done" };
+        : { type: "text", text: failover && model.id === "developer" ? "RETRY_EXHAUSTED_NO_WRITES"
+          : received ? `${model.id}_GUEST_READ_OK` : "done" };
       const message = {
         role: "assistant", content: [content], stopReason: call ? "toolUse" : "stop",
         api: model.api, provider: model.provider, model: model.id, timestamp: Date.now(),
