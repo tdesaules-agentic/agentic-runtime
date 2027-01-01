@@ -1,7 +1,7 @@
 # Herdr Core qualification lab
 
 This AMD64 lab uses a disposable variant of the published Fedora-based
-runtime 0.2.0. It changes neither the production entrypoint nor `hdr`.
+runtime 0.3.0. It changes neither the production entrypoint nor `hdr`.
 The image includes Core 0.1.23, native Pi 1.12.0, Herdsman 0.63.0 and its
 Linux observer. It disables the historical server in the test image, keeps
 the production mission router and starts Core in a separate PID namespace.
@@ -48,14 +48,20 @@ correlated three caller PIDs with one guest. The synthetic children explicitly
 declare the router and disable built-ins. An absent router stops the ordinary
 launcher; removing the mission socket fails every probe operation.
 
-**No production cutover.** `/chief` works, but the live `start_coordinator`
-schema reports `{"type":"string","const":"manager"}` for `role`.
-The pinned [Core integration](https://github.com/boadij/pi-herdsman/blob/main/docs/guides/herdr-core.md)
-cannot start an ordinary Lead from the Chief. The test checks this known
-limitation and requires reassessment if the schema changes. It never silently
-substitutes a Manager. Raw Core executions and unmanaged shells are outside
-the router's guarantees. Native role recovery, missing-router behavior in
-managed children, the eight production profiles, concurrent specialists,
-ChatGPT login, live desktop focus, keyboard and theme still need qualification.
+The Chief starts a Manager in the trusted synthetic primary checkout and
+messages its discovered target. The Manager delegates a fresh issue branch.
+The assigned Lead reads the guest marker, sends an Architect to check it,
+then asks a Developer to write a file and an independent read-only Reviewer
+to verify it. The test checks the branch, file location and session results.
+
+**No production cutover.** Stock Herdsman 0.63.0 provisions worktrees in
+the Pi profile. `placement.mjs` adapts one checked location in the disposable
+image only, accepting `/workspace/alpha` exclusively. It retains upstream
+ownership checks. The lab records trust only for this synthetic repository.
+Never mount the profile in a guest. A supported placement option and safe
+handling of repository hooks and concurrent checkout changes are required
+before real projects can use this path. Raw Core executions and unmanaged
+shells are outside the router's guarantees. Native recovery, the six real
+profiles, live accounts, desktop focus, keyboard and theme need qualification.
 The simulated provider makes no model requests. Xvfb exercises control and
 terminal continuity, not Niri, Wayland input or visual acceptance.

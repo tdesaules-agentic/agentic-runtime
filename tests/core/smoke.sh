@@ -19,6 +19,7 @@ cleanup() {
     if ((status)); then
         podman logs "$cid" 2>&1 | tail -18 >&2
         remote hc read lead --lines 32 >&2 || true
+        podman exec "$cid" sh -c 'grep -rh "\"isError\":true" ~/.pi/agent/sessions | tail -5 | cut -c1-500' >&2 || true
     fi
     podman rm -fv "$cid" >/dev/null
     rm -rf "$lab"
@@ -81,11 +82,24 @@ podman exec "$cid" timeout 8 sh -ec 'until test -s /tmp/core-role.json; do sleep
 role=$(podman exec "$cid" cat /tmp/core-role.json)
 printf 'Chief start_coordinator role schema: %s\n' "$role"
 if jq -e '.const == "manager"' <<< "$role" >/dev/null; then
-    echo "Migration blocked: Chief cannot start an ordinary Lead."
+    echo "Chief dispatches a project Manager."
 else
     echo "Unrecognized Core schema: repeat the direct Lead qualification." >&2
     exit 1
 fi
+remote hc send lead dispatch --wait --timeout 40 >/dev/null
+podman exec "$cid" timeout 60 sh -ec '
+  for model in assigned architect developer reviewer; do
+    until grep -r "\"model\":\"$model\"" ~/.pi/agent/sessions | grep -q GUEST_READ_OK; do sleep .3; done
+  done'
+podman exec "$cid" sh -ec '
+  set -- /workspace/alpha/.worktrees/*
+  test "$#" -eq 1
+  test "$(git -C "$1" branch --show-current)" = feat/20-lab
+  test "$(cat "$1/proof.txt")" = updated
+  test ! -e /workspace/alpha/proof.txt
+  test ! -e ~/.pi/agent/pi-herdsman/worktrees
+  test ! -e /tmp/guest-only'
 podman exec "$cid" rm /tmp/pi-mission/exec.sock
 run_tools alpha true
 podman exec "$cid" sh -ec 'test ! -e /tmp/guest-only

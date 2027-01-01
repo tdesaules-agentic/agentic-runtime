@@ -1,6 +1,6 @@
 # Disposable AMD64 qualification variant. The released runtime derives from
 # Fedora Minimal 45. Build exclusively from the verified lab staging directory.
-FROM ghcr.io/tdesaules-agentic/agentic-runtime@sha256:1cc8974762c75fe13d52b0cfa010bc71ca590733be1f7119dbb13aec1dc2e713 AS final
+FROM ghcr.io/tdesaules-agentic/agentic-runtime@sha256:06be327b457b7e194bf77eb2c637e6236a0598bcb4e93a4390b3d25f497d1fa4 AS final
 USER 0
 # Preserve root ownership instead of the release builder's UID.
 # hadolint ignore=DL3010
@@ -24,6 +24,8 @@ RUN mkdir -p /opt/herdr-core /usr/local/share/pi-herdsman \
     && sed -i 's/const children = \[spawn("herdr", .*;/const children = [];/' /opt/pi/runtime/mission.mjs \
     && grep -Fxq '  const children = [];' /opt/pi/runtime/mission.mjs
 COPY lab.mjs probe.mjs inspect.mjs /opt/pi/
+COPY placement.mjs /opt/pi/
+RUN node /opt/pi/placement.mjs && node --check /opt/pi/node_modules/pi-herdsman/dist/index.js
 COPY pi /usr/local/bin/pi
 RUN chmod 0755 /usr/local/bin/pi
 USER 1000:1000
