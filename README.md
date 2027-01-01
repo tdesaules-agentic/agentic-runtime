@@ -90,6 +90,9 @@ Do not mount the host home, credentials or container engine socket.
 
 ## Native Herdr client
 
+The [isolated Core lab](tests/core/README.md) probes an alternative server
+and two clients without changing the production Herdr TUI workflow.
+
 Mount a dedicated directory read-only at `/run/agentic-ssh` to start the
 unprivileged OpenSSH server with Herdr. Supply `host_ed25519` (mode 0600)
 and `authorized_keys` owned by the runtime user. Publish only
