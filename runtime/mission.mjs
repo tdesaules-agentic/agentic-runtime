@@ -51,7 +51,7 @@ if (diskTmp) {
     throw Error("PI_GUEST_DISK_TMP requires a disk-backed /scratch volume");
   }
   process.env.TMPDIR = scratch;
-  diskOptions.rootfs.size = "7G";
+  diskOptions.rootfs.size = "4G";
   diskOptions.tmpfs = { ...DEFAULT_GUEST_TMPFS };
   delete diskOptions.tmpfs["/tmp"];
   delete diskOptions.tmpfs["/root"];
@@ -75,16 +75,15 @@ async function startGuest(root) {
   });
   try {
     if (diskTmp) {
-      // Only the guest kernel sees this loop device. Unlink the sparse file
-      // after mounting so the backing store dies with the private COW disk.
+      // Share the private disk's free space. No extra block device or tmpfs.
       const setup = await vm.exec(["/bin/bash", "-ec", `
+        test "$(cat /sys/class/block/vda/size)" = 8388608
+        test "$(stat -c %d /tmp)" = "$(stat -c %d /)"
+        test "$(stat -c %d /root)" = "$(stat -c %d /)"
         chmod 0700 /root
-        image=$(mktemp /.scratch.XXXXXXXX)
-        truncate -s 4G "$image"
-        mkfs.ext4 -q -m 0 -F "$image"
-        mount -t ext4 -o loop,nodev,nosuid "$image" /tmp
-        rm "$image"
         chmod 1777 /tmp
+        mount --bind /tmp /tmp
+        mount -o remount,bind,nodev,nosuid /tmp /tmp
       `]);
       if (!setup.ok) throw Error("Guest scratch setup failed: " + setup.stderr);
     }

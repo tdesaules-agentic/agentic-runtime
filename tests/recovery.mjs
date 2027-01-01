@@ -32,9 +32,12 @@ const scratch = await command(`
   test ! -e /scratch
   test "$(stat -c %a /tmp)" = 1777
   test "$(stat -c %a /root)" = 700
-  device=$(awk '$2=="/tmp" && $3=="ext4" {print $1}' /proc/mounts)
-  test "$(cat /sys/class/block/\${device##*/}/size)" = 8388608
-  test "$(stat -f -c %T /root)" != tmpfs
+  test "$(cat /sys/class/block/vda/size)" = 8388608
+  test "$(cat /sys/devices/system/cpu/online)" = 0
+  test "$(stat -c %d /tmp)" = "$(stat -c %d /)"
+  test "$(stat -c %d /root)" = "$(stat -c %d /)"
+  awk '$2=="/tmp" && $3=="ext4" && /nodev/ && /nosuid/ {ok=1} END {exit !ok}' /proc/mounts
+  node -e 'console.log(process.version)'
   dd if=/dev/zero of=/tmp/beyond-ram bs=1M count=1100 conv=fsync
 `);
 assert.equal(scratch.exit, "0", scratch.output);

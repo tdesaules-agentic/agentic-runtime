@@ -47,12 +47,15 @@ These fields correlate cooperating processes, not untrusted identities.
 For a 1 GiB guest with disk-backed temporary storage, add
 `-v /scratch -e PI_GUEST_DISK_TMP=1` to a disposable `podman run --rm`.
 Use an anonymous volume on disk, never a shared host directory. The runtime
-places each sparse 7 GiB COW disk there. Inside the VM, `/root` uses that
-disk and `/tmp` is a private 4 GiB ext4 loop filesystem (slightly less usable
-after formatting). No host loop device is required. The guest needs loop
-support, `mkfs.ext4` and `mount`. Provisioning errors block admission.
+places each sparse 4 GiB COW disk there. Inside the VM, `/root` and `/tmp`
+share the free space remaining after the Alpine system and ext4 metadata.
+The guest mounts `/tmp` with `nodev,nosuid`. Provisioning errors block admission.
 VM expiry drops the disk; container removal drops the anonymous volume.
-Budget up to 7 GiB plus metadata per active VM, separately from workspaces.
+For six concurrent missions use `PI_GUEST_LIMIT=6`, `PI_GUEST_CPUS=1` and
+budget up to 24 GiB plus metadata on disk, separately from workspaces.
+Use the guest's preinstalled Alpine Node.js package; no source build is needed.
+Run `PI_IMAGE=... GUEST_DIR=... bash tests/capacity.sh` on a KVM host with
+six available CPUs and 8 GiB of free RAM to exercise the six-guest limit.
 
 ## Persistent issue worktrees
 
