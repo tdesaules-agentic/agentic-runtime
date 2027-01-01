@@ -12,6 +12,22 @@ podman run --rm --pull=never --network=none --cap-drop=ALL \
         test ! -e /run/podman/podman.sock
         test ! -s "$HOME/.pi/agent/auth.json" || test "$(cat "$HOME/.pi/agent/auth.json")" = "{}"
         test -w /workspace
+        mise --version
+        for tool in node npm fd rg herdr pi-native; do
+            case "$(readlink -f "$(command -v "$tool")")" in
+                /opt/mise/installs/*) test ! -w "$(command -v "$tool")" ;;
+                *) echo "Unexpected source: $tool" >&2; exit 1 ;;
+            esac
+        done
+        test "$(command -v pi)" = /usr/local/bin/pi
+        test "$MISE_PARANOID" = 1
+        (
+            cd "$(mktemp -d)"
+            printf "[env]\nUNREVIEWED = \"yes\"\n" > mise.toml
+            if MISE_OFFLINE=1 mise exec -- true 2>error; then exit 1; fi
+            grep -q "not trusted" error
+        )
+        test "$(pi --version)" = "$(node -p "require(\"/opt/pi/node_modules/@earendil-works/pi-coding-agent/package.json\").version")"
         fd --version
         rg --version
         tar --version

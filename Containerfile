@@ -9,31 +9,34 @@ ENV PATH="/usr/local/bin:/opt/pi/node_modules/.bin:/usr/bin"
 FROM base AS build
 # hadolint ignore=DL3041
 RUN microdnf install -y --setopt=install_weak_deps=0 tar xz && microdnf clean all
-ARG NODE_VERSION=26.15.1
-RUN curl -fsSL --retry 3 "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" -o /tmp/node.tar.xz \
-    && echo '382e7f8a496c242fcfa2063d23d7904cb5b0629a6cb059e26548f047511e41ae  /tmp/node.tar.xz' > /tmp/node.sha256 \
-    && sha256sum -c /tmp/node.sha256 \
-    && tar -xJf /tmp/node.tar.xz --strip-components=1 -C /usr/local
+ARG MISE_VERSION=2026.12.23
+ARG MISE_SHA256=de056bf64d652e1c35b1454f1ac17f4eea1ca03338aa05ec25aaba031509291b
+RUN curl -fsSL --retry 3 "https://github.com/jdx/mise/releases/download/v${MISE_VERSION}/mise-v${MISE_VERSION}-linux-x64" -o /usr/local/bin/mise \
+    && echo "${MISE_SHA256}  /usr/local/bin/mise" > /tmp/mise.sha256 \
+    && sha256sum -c /tmp/mise.sha256 && chmod 755 /usr/local/bin/mise
+WORKDIR /opt/mise
+COPY tools/mise.toml tools/mise.lock ./
+ENV MISE_DATA_DIR=/opt/mise MISE_TRUSTED_CONFIG_PATHS=/opt/mise MISE_ALL_COMPILE=false
+RUN mise install --locked \
+    && for tool in node npm npx herdr fd rg pi; do \
+        source=$(mise which "$tool") && test -x "$source" && ln -s "$source" "/usr/local/bin/$tool" || exit 1; \
+    done \
+    && mv /usr/local/bin/pi /usr/local/bin/pi-native \
+    && pi-native --version && node -v && herdr --version
 WORKDIR /opt/pi
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-ARG HERDR_VERSION=0.9.5
-RUN curl -fsSL --retry 3 "https://github.com/herdrdev/herdr/releases/download/v${HERDR_VERSION}/herdr-linux-x86_64" -o /usr/local/bin/herdr \
-    && echo '14d9e8bc8b4a9e0118d77c32266f76d461f09b40342eb23752960bd89f59929d  /usr/local/bin/herdr' > /tmp/herdr.sha256 \
-    && sha256sum -c /tmp/herdr.sha256 \
-    && chmod 755 /usr/local/bin/herdr \
-    && mkdir -p /opt/pi/extensions \
+RUN mkdir -p /opt/pi/extensions \
     && PI_CODING_AGENT_DIR=/opt/pi herdr integration install pi
 
 FROM base AS final
 # Pi checks for its search tools in the coordinator, outside the guest.
 # hadolint ignore=DL3041
-RUN microdnf install -y --setopt=install_weak_deps=0 openssh-server fd-find ripgrep tar gzip \
+RUN microdnf install -y --setopt=install_weak_deps=0 openssh-server tar gzip \
     && microdnf clean all
-COPY --from=build /usr/local/bin/node /usr/local/bin/node
-COPY --from=build /usr/local/LICENSE /usr/local/share/licenses/node/LICENSE
+COPY --from=build /usr/local/bin/ /usr/local/bin/
+COPY --from=build /opt/mise /opt/mise
 COPY --from=build /opt/pi /opt/pi
-COPY --from=build /usr/local/bin/herdr /usr/local/bin/herdr
 COPY runtime/ /opt/pi/runtime/
 COPY --chmod=755 runtime/pi /usr/local/bin/pi
 RUN echo 'pi:x:1000:1000:Pi:/home/pi:/bin/sh' >> /etc/passwd \
@@ -43,6 +46,7 @@ RUN echo 'pi:x:1000:1000:Pi:/home/pi:/bin/sh' >> /etc/passwd \
     && chown -R 1000:1000 /home/pi /workspace
 COPY --chown=1000:1000 settings.json /home/pi/.pi/agent/settings.json
 ENV HOME=/home/pi SHELL=/bin/sh GONDOLIN_VMM=krun GONDOLIN_GUEST_DIR=/opt/guest
+ENV MISE_SYSTEM_DATA_DIR=/opt/mise MISE_ALL_COMPILE=false MISE_PARANOID=1
 USER 1000:1000
 WORKDIR /workspace
 RUN pi --version && herdr --version && gondolin --help >/dev/null && qemu-img --version

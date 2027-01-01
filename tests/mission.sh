@@ -23,7 +23,7 @@ cp tests/probe.mjs "$tmp/"
 mkdir "$tmp/skills"
 echo "read-only skill" > "$tmp/skills/sample"
 cid=$(podman run -d --rm --pull=never --device=/dev/kvm --network=none --cap-drop=ALL \
-    --security-opt=no-new-privileges --memory=4g --pids-limit=256 \
+    --security-opt=no-new-privileges --memory=4g --pids-limit=512 \
     -v "$guest:/opt/guest:ro,Z" -v "$tmp/probe.mjs:/opt/pi/probe.mjs:ro,Z" \
     -v "$tmp/skills:/home/pi/.agents/skills:ro,Z" -e CONTAINER_MARKER=container \
     -e PI_GUEST_AUDIT=1 -e PI_GUEST_LIMIT=2 -e RUST_BACKTRACE=1 \

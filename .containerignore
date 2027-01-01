@@ -3,6 +3,9 @@
 !package.json
 !package-lock.json
 !settings.json
+!tools/
+!tools/mise.toml
+!tools/mise.lock
 !runtime/
 !runtime/*
 !runtime/guest/*

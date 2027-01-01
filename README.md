@@ -97,9 +97,25 @@ and `authorized_keys` owned by the runtime user. Publish only
 identity with `herdr --remote agentic`. Passwords and forwarding are disabled.
 Without that mount, the runtime does not start SSH.
 
-Node is pinned to the upstream x86_64 binary because the Fedora Node 24 build
-crashed on interactive startup with this extension set. Update the SHA-256
-alongside the Node and Herdr version pins and rerun the mission test.
+## Tool installation
+
+Install standalone tools through mise. The builder verifies the mise binary
+against its SHA-256, then runs `mise install --locked` for Node (including
+npm), Herdr, native Pi, fd and ripgrep. `tools/mise.lock` pins the Linux
+x64 downloads. Review checksums after `mise lock -p linux-x64` in `tools/`.
+The Pi CLI and the Pi SDK must use the same release. The wrapper remains
+the `pi` entry point to enforce Gondolin routing. Use the fixed executable
+links at startup so a checkout cannot select coordinator executables.
+
+Fedora supplies the OS, certificates, Git transport, SSH server, process and
+archive utilities, shared libraries and the QEMU disk utility. The router
+imports Pi and Gondolin as Node libraries. Their dependency graph, Gondolin's
+native engine and CLI, Herdsman and the TUI extension share the locked
+`npm ci --ignore-scripts` installation. Do not install a second, independent
+Gondolin CLI. Use `mise ls --installed` outside a
+checkout to inspect the image. Install project tools inside the guest only.
+Both local and SSH sessions set `MISE_PARANOID=1` so new project files
+require explicit trust. Never approve a repository configuration by default.
 
 ## Distribution
 
